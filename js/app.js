@@ -10,7 +10,7 @@ import {
   previewPlacementClears,
   serializeState,
 } from './engine.js';
-import { getThemeForLines } from './themes.js';
+import { THEMES, getThemeForLines } from './themes.js';
 import { createAudioAndHaptics } from './audio.js';
 
 const STORAGE_KEY = 'zacksblocks.state.v1';
@@ -124,10 +124,12 @@ const btnHaptics = document.getElementById('btn-haptics');
 const btnRestart = document.getElementById('btn-restart');
 
 const themeToast = document.getElementById('theme-toast');
+const themeToastKicker = document.getElementById('theme-toast-kicker');
 const themeToastName = document.getElementById('theme-toast-name');
 
 const mainMenu = document.getElementById('main-menu');
 const menuBestScore = document.getElementById('menu-best-score');
+const btnMenuTheme = document.getElementById('btn-menu-theme');
 const menuThemeName = document.getElementById('menu-theme-name');
 const btnMenuContinue = document.getElementById('btn-menu-continue');
 const btnMenuPlay = document.getElementById('btn-menu-play');
@@ -151,7 +153,10 @@ const initialBest = loadStoredBestScore();
 let state = loadSavedState(initialBest) || createInitialState(initialBest);
 saveState(state);
 
-let { index: activeThemeIndex, theme: activeTheme } = getThemeForLines(state.totalLinesCleared);
+let { index: activeThemeIndex, theme: activeTheme } = getThemeForLines(
+  state.totalLinesCleared,
+  state.themeOffset
+);
 
 let displayedScore = state.score;
 let runHadNewBest = false;
@@ -235,12 +240,15 @@ function applyTheme(theme, announce = false) {
 
   if (announce) {
     themePulse = 1.0;
+    if (themeToastKicker) {
+      themeToastKicker.textContent = theme.monochrome ? 'All-One Color' : 'New Theme';
+    }
     themeToastName.textContent = theme.name;
     themeToast.classList.remove('hidden');
     clearTimeout(themeToastTimer);
     themeToastTimer = setTimeout(() => {
       themeToast.classList.add('hidden');
-    }, 2600);
+    }, 2700);
   }
 }
 
@@ -384,10 +392,12 @@ function restartGame() {
   lastComboShown = 0;
 
   const best = Math.max(state.bestScore, loadStoredBestScore());
+  const preservedOffset = Math.max(0, Math.floor(state.themeOffset || 0));
   state = createInitialState(best);
+  state.themeOffset = preservedOffset;
   saveState(state);
 
-  const nextThemeInfo = getThemeForLines(state.totalLinesCleared);
+  const nextThemeInfo = getThemeForLines(state.totalLinesCleared, state.themeOffset);
   activeThemeIndex = nextThemeInfo.index;
   applyTheme(nextThemeInfo.theme, false);
 
@@ -486,6 +496,7 @@ function drawThemedTile(x, y, size, color, options = {}) {
     glow = false,
     strokeColor = null,
     style = activeTheme.style,
+    seed = 0,
   } = options;
 
   const drawSize = size * scale;
@@ -494,174 +505,351 @@ function drawThemedTile(x, y, size, color, options = {}) {
   const dy = y + (size - drawSize) / 2;
 
   const radiusRatio =
-    style === 'bubble' ? 0.34 :
-    style === 'facet' ? 0.14 :
-    style === 'arcade' ? 0.12 :
-    style === 'glass' ? 0.26 :
+    style === 'gummy' ? 0.36 :
+    style === 'ceramic' ? 0.28 :
+    style === 'pixel' ? 0.04 :
+    style === 'wood' ? 0.16 :
+    style === 'lego' ? 0.14 :
+    style === 'metallic' ? 0.14 :
+    style === 'gem' ? 0.14 :
     0.22;
 
-  const r = Math.max(2.5, drawSize * radiusRatio);
+  const r = Math.max(1.5, drawSize * radiusRatio);
 
   ctx.save();
   ctx.globalAlpha = alpha;
 
   if (glow) {
-    ctx.shadowColor = hexToRgba(color.hex, 0.62);
-    ctx.shadowBlur = Math.max(10, drawSize * 0.4);
+    ctx.shadowColor = activeTheme.monochrome
+      ? 'rgba(255, 240, 170, 0.78)'
+      : hexToRgba(color.hex, 0.65);
+    ctx.shadowBlur = Math.max(10, drawSize * 0.42);
   }
 
-  // Base rounded tile fill
+  // Base fill
   roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
-  const grad = ctx.createLinearGradient(dx, dy, dx + drawSize, dy + drawSize);
-  if (style === 'satin') {
-    grad.addColorStop(0, color.light);
-    grad.addColorStop(0.65, color.hex);
-    grad.addColorStop(1, color.dark);
-  } else if (style === 'arcade') {
-    grad.addColorStop(0, color.hex);
-    grad.addColorStop(1, color.dark);
+  if (style === 'metallic') {
+    const mGrad = ctx.createLinearGradient(dx, dy, dx + drawSize, dy + drawSize);
+    mGrad.addColorStop(0, color.dark);
+    mGrad.addColorStop(0.24, color.light);
+    mGrad.addColorStop(0.5, color.hex);
+    mGrad.addColorStop(0.76, color.light);
+    mGrad.addColorStop(1, color.dark);
+    ctx.fillStyle = mGrad;
+  } else if (style === 'pixel') {
+    ctx.fillStyle = color.hex;
   } else {
+    const grad = ctx.createLinearGradient(dx, dy, dx + drawSize, dy + drawSize);
     grad.addColorStop(0, color.light);
-    grad.addColorStop(0.45, color.hex);
+    grad.addColorStop(0.46, color.hex);
     grad.addColorStop(1, color.dark);
+    ctx.fillStyle = grad;
   }
-  ctx.fillStyle = grad;
   ctx.fill();
 
   if (glow) {
     ctx.shadowBlur = 0;
   }
 
-  if (drawSize > 9) {
-    if (style === 'bevel') {
-      const inset = Math.max(1.5, drawSize * 0.11);
-      roundedRectPath(ctx, dx + inset, dy + inset, drawSize - inset * 2, drawSize - inset * 2, r * 0.65);
-      const innerGrad = ctx.createLinearGradient(dx, dy + inset, dx, dy + drawSize - inset);
-      innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
-      innerGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.02)');
-      innerGrad.addColorStop(1, 'rgba(0, 0, 0, 0.15)');
-      ctx.fillStyle = innerGrad;
-      ctx.fill();
+  if (drawSize > 8) {
+    if (style === 'lego') {
+      // Plastic brick edge highlights & shadows
+      const bevel = Math.max(1.4, drawSize * 0.085);
+      roundedRectPath(ctx, dx + 0.6, dy + 0.6, drawSize - 1.2, drawSize - 1.2, r);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.lineWidth = Math.max(1, drawSize * 0.032);
+      ctx.stroke();
 
-      const glossH = Math.max(1.5, drawSize * 0.11);
-      roundedRectPath(ctx, dx + inset * 1.15, dy + inset * 0.72, drawSize - inset * 2.3, glossH, glossH * 0.5);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-      ctx.fill();
-    } else if (style === 'glass') {
-      // Translucent diagonal crystal reflection + luminous rim
       ctx.save();
-      roundedRectPath(ctx, dx + 1, dy + 1, drawSize - 2, drawSize - 2, r * 0.92);
-      ctx.clip();
-      const dome = ctx.createLinearGradient(dx, dy, dx, dy + drawSize * 0.56);
-      dome.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-      dome.addColorStop(1, 'rgba(255, 255, 255, 0.03)');
-      ctx.fillStyle = dome;
-      ctx.fillRect(dx, dy, drawSize, drawSize * 0.55);
-
-      ctx.beginPath();
-      ctx.moveTo(dx - drawSize * 0.1, dy + drawSize * 0.7);
-      ctx.lineTo(dx + drawSize * 0.7, dy - drawSize * 0.1);
-      ctx.lineTo(dx + drawSize * 0.95, dy - drawSize * 0.1);
-      ctx.lineTo(dx - drawSize * 0.1, dy + drawSize * 0.95);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.fill();
+      roundedRectPath(ctx, dx + bevel * 0.5, dy + bevel * 0.5, drawSize - bevel, drawSize - bevel, r * 0.78);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.lineWidth = Math.max(1, drawSize * 0.035);
+      ctx.stroke();
       ctx.restore();
 
-      roundedRectPath(ctx, dx + 1.2, dy + 1.2, drawSize - 2.4, drawSize - 2.4, r * 0.9);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    } else if (style === 'satin') {
-      // Smooth matte tile with subtle top lip highlight
-      const inset = Math.max(1.5, drawSize * 0.09);
-      const barH = Math.max(1.5, drawSize * 0.08);
-      roundedRectPath(ctx, dx + inset * 1.4, dy + inset, drawSize - inset * 2.8, barH, barH * 0.5);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      // Prominent centered 3D circular LEGO stud
+      const cx = dx + drawSize * 0.5;
+      const cy = dy + drawSize * 0.5;
+      const studR = drawSize * 0.255;
+
+      // Cast shadow down-right beneath stud
+      ctx.beginPath();
+      ctx.arc(cx + drawSize * 0.038, cy + drawSize * 0.056, studR * 1.03, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
       ctx.fill();
 
-      roundedRectPath(ctx, dx + 1, dy + 1, drawSize - 2, drawSize - 2, r * 0.94);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    } else if (style === 'bubble') {
-      // Glossy oval candy sheen dot in top-left + bottom inner bounce light
-      ctx.save();
-      ctx.translate(dx + drawSize * 0.31, dy + drawSize * 0.26);
-      ctx.rotate(-0.52);
+      // Stud outer cylinder rim
       ctx.beginPath();
-      ctx.ellipse(0, 0, drawSize * 0.19, drawSize * 0.085, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.arc(cx, cy, studR, 0, Math.PI * 2);
+      const studGrad = ctx.createLinearGradient(cx - studR, cy - studR, cx + studR, cy + studR);
+      studGrad.addColorStop(0, color.light);
+      studGrad.addColorStop(0.55, color.hex);
+      studGrad.addColorStop(1, color.dark);
+      ctx.fillStyle = studGrad;
       ctx.fill();
-      ctx.restore();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+      ctx.lineWidth = Math.max(0.8, drawSize * 0.022);
+      ctx.stroke();
+
+      // Stud top face subtle sheen + curved top-left highlight
+      ctx.beginPath();
+      ctx.arc(cx, cy, studR * 0.74, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(dx + drawSize * 0.72, dy + drawSize * 0.74, drawSize * 0.08, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-      ctx.fill();
-    } else if (style === 'facet') {
-      // Crisp geometric gem facets
+      ctx.arc(cx, cy, studR * 0.76, Math.PI * 1.06, Math.PI * 1.72);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+      ctx.lineWidth = Math.max(1.1, drawSize * 0.042);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    } else if (style === 'ceramic') {
+      // Pillowed kiln-glazed porcelain tile with darkened rim pooling
       ctx.save();
       roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
       ctx.clip();
-      const pad = drawSize * 0.22;
+
+      const glazePool = ctx.createRadialGradient(
+        dx + drawSize * 0.44,
+        dy + drawSize * 0.4,
+        drawSize * 0.12,
+        dx + drawSize * 0.5,
+        dy + drawSize * 0.5,
+        drawSize * 0.74
+      );
+      glazePool.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+      glazePool.addColorStop(0.58, 'rgba(255, 255, 255, 0.0)');
+      glazePool.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
+      ctx.fillStyle = glazePool;
+      ctx.fillRect(dx, dy, drawSize, drawSize);
+
+      // Curved glossy porcelain sheen arc
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.18, dy + drawSize * 0.42);
+      ctx.quadraticCurveTo(
+        dx + drawSize * 0.22,
+        dy + drawSize * 0.15,
+        dx + drawSize * 0.62,
+        dy + drawSize * 0.16
+      );
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+      ctx.lineWidth = Math.max(1.5, drawSize * 0.068);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Tiny bright glaze reflection dot
+      ctx.beginPath();
+      ctx.arc(dx + drawSize * 0.72, dy + drawSize * 0.22, Math.max(1, drawSize * 0.042), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fill();
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.75, dy + 0.75, drawSize - 1.5, drawSize - 1.5, r);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    } else if (style === 'wood') {
+      // Warm chamfered wooden toy block with deterministic curved wood grain
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const phase = ((seed * 1.7) % 1) * drawSize * 0.12;
+      const lines = 4;
+      for (let i = 0; i < lines; i++) {
+        const y0 = dy + drawSize * (0.18 + i * 0.21) + (phase * (i % 2 === 0 ? 1 : -1) * 0.5);
+        const bend = drawSize * (i % 2 === 0 ? 0.08 : -0.07);
+        ctx.beginPath();
+        ctx.moveTo(dx - 2, y0);
+        ctx.bezierCurveTo(
+          dx + drawSize * 0.32, y0 + bend,
+          dx + drawSize * 0.68, y0 - bend,
+          dx + drawSize + 2, y0 + bend * 0.3
+        );
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 240, 215, 0.12)';
+        ctx.lineWidth = Math.max(1, drawSize * 0.042);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Chamfered satin rim
+      const inset = Math.max(1.5, drawSize * 0.1);
+      roundedRectPath(ctx, dx + inset, dy + inset, drawSize - inset * 2, drawSize - inset * 2, r * 0.6);
+      ctx.strokeStyle = 'rgba(255, 248, 232, 0.22)';
+      ctx.lineWidth = Math.max(0.9, drawSize * 0.028);
+      ctx.stroke();
+
+      roundedRectPath(ctx, dx + 0.6, dy + 0.6, drawSize - 1.2, drawSize - 1.2, r);
+      ctx.strokeStyle = 'rgba(40, 22, 10, 0.28)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (style === 'gummy') {
+      // Squishy translucent candy cube with glowing inner core and plump jelly sheen
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const core = ctx.createRadialGradient(
+        dx + drawSize * 0.5,
+        dy + drawSize * 0.56,
+        drawSize * 0.04,
+        dx + drawSize * 0.5,
+        dy + drawSize * 0.52,
+        drawSize * 0.55
+      );
+      core.addColorStop(0, 'rgba(255, 255, 255, 0.38)');
+      core.addColorStop(0.65, 'rgba(255, 255, 255, 0.02)');
+      core.addColorStop(1, 'rgba(0, 0, 0, 0.16)');
+      ctx.fillStyle = core;
+      ctx.fillRect(dx, dy, drawSize, drawSize);
+
+      // Plump diagonal candy highlight oval
+      ctx.save();
+      ctx.translate(dx + drawSize * 0.31, dy + drawSize * 0.27);
+      ctx.rotate(-0.55);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, drawSize * 0.2, drawSize * 0.088, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+      ctx.fill();
+      ctx.restore();
+
+      // Secondary sparkle dot & bottom bounce glow
+      ctx.beginPath();
+      ctx.arc(dx + drawSize * 0.54, dy + drawSize * 0.19, Math.max(1, drawSize * 0.04), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(dx + drawSize * 0.68, dy + drawSize * 0.76, drawSize * 0.1, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fill();
+      ctx.restore();
+    } else if (style === 'gem') {
+      // Multi-plane cut gemstone with crisp facets and bright center table
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+      const pad = drawSize * 0.24;
+
+      // Top facet
       ctx.beginPath();
       ctx.moveTo(dx, dy);
       ctx.lineTo(dx + drawSize, dy);
       ctx.lineTo(dx + drawSize - pad, dy + pad);
       ctx.lineTo(dx + pad, dy + pad);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
       ctx.fill();
 
+      // Left facet
       ctx.beginPath();
       ctx.moveTo(dx, dy);
       ctx.lineTo(dx + pad, dy + pad);
       ctx.lineTo(dx + pad, dy + drawSize - pad);
       ctx.lineTo(dx, dy + drawSize);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
       ctx.fill();
 
+      // Right facet
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize, dy);
+      ctx.lineTo(dx + drawSize, dy + drawSize);
+      ctx.lineTo(dx + drawSize - pad, dy + drawSize - pad);
+      ctx.lineTo(dx + drawSize - pad, dy + pad);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.fill();
+
+      // Bottom facet
       ctx.beginPath();
       ctx.moveTo(dx, dy + drawSize);
       ctx.lineTo(dx + pad, dy + drawSize - pad);
       ctx.lineTo(dx + drawSize - pad, dy + drawSize - pad);
       ctx.lineTo(dx + drawSize, dy + drawSize);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
       ctx.fill();
 
-      roundedRectPath(ctx, dx + pad, dy + pad, drawSize - pad * 2, drawSize - pad * 2, Math.max(1.5, r * 0.4));
-      ctx.fillStyle = color.hex;
+      // Diagonal crystal glint across center table
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.15, dy + drawSize * 0.72);
+      ctx.lineTo(dx + drawSize * 0.72, dy + drawSize * 0.15);
+      ctx.lineTo(dx + drawSize * 0.85, dy + drawSize * 0.15);
+      ctx.lineTo(dx + drawSize * 0.15, dy + drawSize * 0.85);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-      ctx.lineWidth = 1;
+
+      // Center table
+      roundedRectPath(ctx, dx + pad, dy + pad, drawSize - pad * 2, drawSize - pad * 2, Math.max(1.5, r * 0.35));
+      ctx.fillStyle = hexToRgba(color.hex, 0.7);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.lineWidth = Math.max(0.8, drawSize * 0.025);
       ctx.stroke();
-      ctx.restore();
-    } else if (style === 'arcade') {
-      // Punchy high-contrast arcade border + inner block frame
-      const inset = Math.max(2, drawSize * 0.16);
-      roundedRectPath(ctx, dx + inset, dy + inset, drawSize - inset * 2, drawSize - inset * 2, Math.max(2, r * 0.6));
-      ctx.fillStyle = color.light;
-      ctx.fill();
 
-      const core = inset + Math.max(1.5, drawSize * 0.08);
-      roundedRectPath(ctx, dx + core, dy + core, drawSize - core * 2, drawSize - core * 2, Math.max(1.5, r * 0.4));
-      ctx.fillStyle = color.hex;
+      // Upper-left diamond sparkle
+      ctx.beginPath();
+      ctx.arc(dx + pad * 0.92, dy + pad * 0.92, Math.max(1.1, drawSize * 0.046), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
       ctx.fill();
+      ctx.restore();
+    } else if (style === 'metallic') {
+      // Brushed bullion metal with fine horizontal grain and crisp inner bevel
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const stepY = Math.max(2.5, drawSize * 0.09);
+      for (let py = dy + 2; py < dy + drawSize - 1; py += stepY) {
+        ctx.beginPath();
+        ctx.moveTo(dx, py);
+        ctx.lineTo(dx + drawSize, py);
+        ctx.strokeStyle = (Math.round(py) % 2 === 0)
+          ? 'rgba(255, 255, 255, 0.11)'
+          : 'rgba(0, 0, 0, 0.07)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const inset = Math.max(2, drawSize * 0.14);
+      roundedRectPath(ctx, dx + inset, dy + inset, drawSize - inset * 2, drawSize - inset * 2, r * 0.55);
+      ctx.strokeStyle = 'rgba(255, 252, 224, 0.52)';
+      ctx.lineWidth = Math.max(1, drawSize * 0.035);
+      ctx.stroke();
 
       roundedRectPath(ctx, dx + 0.75, dy + 0.75, drawSize - 1.5, drawSize - 1.5, r);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(60, 42, 0, 0.34)';
+      ctx.lineWidth = 1.25;
       ctx.stroke();
+    } else if (style === 'pixel') {
+      // Crisp 8-bit arcade block with chunky stepped highlight & shadow bars
+      const bar = Math.max(2, Math.round(drawSize * 0.14));
+      ctx.fillStyle = color.light;
+      ctx.fillRect(dx, dy, drawSize, bar);
+      ctx.fillRect(dx, dy, bar, drawSize);
+
+      ctx.fillStyle = color.dark;
+      ctx.fillRect(dx, dy + drawSize - bar, drawSize, bar);
+      ctx.fillRect(dx + drawSize - bar, dy, bar, drawSize);
+
+      // Tiny square retro glint in top-left of inner face
+      const glint = Math.max(2, Math.round(drawSize * 0.11));
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.fillRect(dx + bar + 1, dy + bar + 1, glint, glint);
+
+      ctx.strokeStyle = 'rgba(10, 14, 22, 0.45)';
+      ctx.lineWidth = Math.max(1, drawSize * 0.03);
+      ctx.strokeRect(dx + 0.5, dy + 0.5, drawSize - 1, drawSize - 1);
     }
   }
 
   if (strokeColor) {
     roundedRectPath(ctx, dx + 0.75, dy + 0.75, drawSize - 1.5, drawSize - 1.5, r);
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = activeTheme.monochrome ? 2.4 : 1.8;
     ctx.stroke();
   }
 
@@ -690,7 +878,10 @@ function drawPieceCentered(piece, cx, cy, cellSize, gap, options = {}) {
 
   for (let i = 0; i < shape.cells.length; i++) {
     const [dr, dc] = shape.cells[i];
-    drawThemedTile(startX + dc * step, startY + dr * step, cellSize, color, options);
+    drawThemedTile(startX + dc * step, startY + dr * step, cellSize, color, {
+      ...options,
+      seed: dr * 7 + dc * 3,
+    });
   }
 }
 
@@ -820,7 +1011,7 @@ function commitPlacement(dragState, snap) {
   saveState(state);
 
   // Rotate theme every LINES_PER_THEME lines cleared
-  const nextThemeInfo = getThemeForLines(state.totalLinesCleared);
+  const nextThemeInfo = getThemeForLines(state.totalLinesCleared, state.themeOffset);
   const themeChanged = nextThemeInfo.index !== activeThemeIndex;
   if (themeChanged) {
     activeThemeIndex = nextThemeInfo.index;
@@ -1067,6 +1258,16 @@ btnHome.addEventListener('click', () => {
   openMainMenu();
 });
 
+btnMenuTheme.addEventListener('click', () => {
+  audio.unlock();
+  state.themeOffset = ((Math.floor(state.themeOffset || 0) + 1) % THEMES.length);
+  saveState(state);
+  const nextThemeInfo = getThemeForLines(state.totalLinesCleared, state.themeOffset);
+  activeThemeIndex = nextThemeInfo.index;
+  applyTheme(nextThemeInfo.theme, false);
+  audio.pickup();
+});
+
 btnMenuContinue.addEventListener('click', () => {
   audio.unlock();
   closeMainMenu();
@@ -1207,7 +1408,9 @@ function render(now) {
 
   if (previewActive) {
     ctx.save();
-    ctx.fillStyle = hexToRgba(dragColor.hex, 0.22);
+    ctx.fillStyle = activeTheme.monochrome
+      ? 'rgba(255, 240, 170, 0.28)'
+      : hexToRgba(dragColor.hex, 0.24);
     for (const r of previewRows) {
       const y = layout.boardY + layout.boardPad + r * layout.step - 1;
       roundedRectPath(
@@ -1249,7 +1452,10 @@ function render(now) {
   }
 
   // Draw 8x8 empty cells + placed blocks
-  const emptyRadius = Math.max(4, layout.cellSize * 0.2);
+  const emptyRadius =
+    activeTheme.style === 'pixel' ? 2 :
+    activeTheme.style === 'gummy' ? Math.max(5, layout.cellSize * 0.28) :
+    Math.max(4, layout.cellSize * 0.2);
   const pulse = 0.5 + 0.5 * Math.sin(now * 0.011);
 
   for (let r = 0; r < BOARD_SIZE; r++) {
@@ -1262,20 +1468,35 @@ function render(now) {
       ctx.lineWidth = 1;
       ctx.stroke();
 
+      // Subtle recessed LEGO baseplate stud ring inside empty cells
+      if (activeTheme.style === 'lego' && state.board[r][c] === 0) {
+        ctx.beginPath();
+        ctx.arc(rect.x + rect.size / 2, rect.y + rect.size / 2, rect.size * 0.22, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.075)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
       const colorId = state.board[r][c];
       if (colorId !== 0) {
         const key = r * BOARD_SIZE + c;
         const scale = popMap.get(key) || 1;
         const inClearLine = previewActive && (previewRows.has(r) || previewCols.has(c));
+        const highlightStroke = activeTheme.monochrome
+          ? `rgba(255, 244, 184, ${0.72 + 0.28 * pulse})`
+          : hexToRgba(dragColor.light, 0.62 + 0.35 * pulse);
         drawThemedTile(rect.x, rect.y, rect.size, getColorById(colorId, activeTheme.palette), {
           scale,
           glow: inClearLine,
-          strokeColor: inClearLine ? hexToRgba(dragColor.light, 0.6 + 0.35 * pulse) : null,
+          strokeColor: inClearLine ? highlightStroke : null,
+          seed: r * 8 + c,
         });
         if (inClearLine) {
           ctx.save();
-          roundedRectPath(ctx, rect.x, rect.y, rect.size, rect.size, rect.size * 0.22);
-          ctx.fillStyle = hexToRgba(dragColor.light, 0.2 + 0.16 * pulse);
+          roundedRectPath(ctx, rect.x, rect.y, rect.size, rect.size, Math.max(2, rect.size * 0.2));
+          ctx.fillStyle = activeTheme.monochrome
+            ? `rgba(255, 248, 200, ${0.26 + 0.2 * pulse})`
+            : hexToRgba(dragColor.light, 0.22 + 0.16 * pulse);
           ctx.fill();
           ctx.restore();
         }

@@ -715,6 +715,7 @@ export function createInitialState(bestScore = 0, rng = Math.random) {
     combo: 0,
     clearedInCurrentTray: false,
     totalLinesCleared: 0,
+    themeOffset: 0,
     gameOver: isGameOver(board, tray),
   };
 }
@@ -812,6 +813,7 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
     combo: nextCombo,
     clearedInCurrentTray: nextClearedInTray,
     totalLinesCleared: nextTotalLinesCleared,
+    themeOffset: Math.max(0, Math.floor(state.themeOffset || 0)),
     gameOver: nextGameOver,
   };
 
@@ -848,6 +850,7 @@ export function serializeState(state) {
     combo: state.combo,
     clearedInCurrentTray: Boolean(state.clearedInCurrentTray),
     totalLinesCleared: Math.max(0, Math.floor(state.totalLinesCleared || 0)),
+    themeOffset: Math.max(0, Math.floor(state.themeOffset || 0)),
     gameOver: Boolean(state.gameOver),
   });
 }
@@ -916,6 +919,14 @@ export function deserializeState(raw) {
         : null;
   if (totalLinesCleared === null) return null;
 
+  const themeOffset =
+    data.themeOffset === undefined
+      ? 0
+      : Number.isFinite(data.themeOffset) && data.themeOffset >= 0
+        ? Math.floor(data.themeOffset)
+        : null;
+  if (themeOffset === null) return null;
+
   const score = Math.floor(data.score);
   const bestScore = Math.max(score, Math.floor(data.bestScore));
 
@@ -927,6 +938,7 @@ export function deserializeState(raw) {
     combo: data.combo,
     clearedInCurrentTray: data.combo > 0 ? clearedInCurrentTray : false,
     totalLinesCleared,
+    themeOffset,
     gameOver: isGameOver(board, tray),
   };
 }

@@ -1,30 +1,30 @@
 :root {
-  --bg: #DCE6F5;
-  --bg-glow: rgba(116, 156, 255, 0.28);
-  --bg-glow-2: rgba(169, 107, 255, 0.14);
-  --board-bg: #2B354B;
-  --cell-empty: #37435E;
-  --text-primary: #1A2438;
-  --text-secondary: #4E607E;
-  --surface: rgba(255, 255, 255, 0.88);
-  --surface-solid: #F7FAFF;
-  --surface-border: rgba(26, 36, 56, 0.12);
-  --pill-bg: rgba(255, 255, 255, 0.72);
-  --pill-border: rgba(26, 36, 56, 0.12);
-  --accent: #4668F2;
-  --accent-hover: #3556DF;
-  --accent-shadow: rgba(70, 104, 242, 0.34);
+  --bg: #E3ECF8;
+  --bg-glow: rgba(66, 133, 244, 0.22);
+  --bg-glow-2: rgba(255, 204, 41, 0.14);
+  --board-bg: #27344A;
+  --cell-empty: #33435E;
+  --text-primary: #182438;
+  --text-secondary: #4B5E7D;
+  --surface: rgba(255, 255, 255, 0.9);
+  --surface-solid: #F8FBFF;
+  --surface-border: rgba(24, 36, 56, 0.12);
+  --pill-bg: rgba(255, 255, 255, 0.78);
+  --pill-border: rgba(24, 36, 56, 0.12);
+  --accent: #D92B2B;
+  --accent-hover: #BF2222;
+  --accent-shadow: rgba(217, 43, 43, 0.34);
   --combo-accent: #F59E0B;
-  --combo-bg: linear-gradient(135deg, #FFAE19, #FF6A3D);
+  --combo-bg: linear-gradient(135deg, #FFBA1A, #F04E23);
   --combo-text: #FFFFFF;
-  --gold: #D98C00;
-  --emblem-1: #F25C66;
-  --emblem-2: #F7943E;
-  --emblem-3: #F5C443;
-  --emblem-4: #38C976;
-  --emblem-5: #35B5F5;
-  --emblem-6: #5B7CFA;
-  --emblem-7: #A96BFF;
+  --gold: #CC8600;
+  --emblem-1: #E3362F;
+  --emblem-2: #F7C928;
+  --emblem-3: #1F6ED4;
+  --emblem-4: #28A94B;
+  --emblem-5: #F57A20;
+  --emblem-6: #8A48D6;
+  --emblem-7: #1DB3D6;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -335,7 +335,10 @@ body {
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: #FFFFFF;
+  background: var(--accent);
+  padding: 2px 7px;
+  border-radius: 999px;
 }
 
 .theme-toast-name {
@@ -441,6 +444,7 @@ body {
 
 .menu-best-pill,
 .menu-theme-pill {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -452,6 +456,30 @@ body {
   font-weight: 700;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  font-family: inherit;
+}
+
+button.menu-theme-pill {
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: transform 100ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+
+button.menu-theme-pill:active {
+  transform: scale(0.95);
+}
+
+@media (hover: hover) {
+  button.menu-theme-pill:hover {
+    background: var(--surface-solid);
+  }
+}
+
+.menu-theme-cycle {
+  width: 12px;
+  height: 12px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
 }
 
 .menu-best-pill .crown-icon {

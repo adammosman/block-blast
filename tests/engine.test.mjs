@@ -22,7 +22,7 @@ import {
   previewPlacementClears,
   serializeState,
 } from '../js/engine.js';
-import { LINES_PER_THEME, THEMES, getThemeForLines } from '../js/themes.js';
+import { LINES_PER_THEME, THEMES, VALID_STYLES, getThemeForLines } from '../js/themes.js';
 
 function seededRng(seed = 42) {
   let s = seed >>> 0;
@@ -299,13 +299,35 @@ test('multiple clears within the same group of 3 blocks each increment combo', (
   assert.equal(res.state.clearedInCurrentTray, false);
 });
 
-test('theme index advances every LINES_PER_THEME lines cleared and wraps cleanly', () => {
-  assert.equal(getThemeForLines(0).index, 0);
-  assert.equal(getThemeForLines(LINES_PER_THEME - 1).index, 0);
-  assert.equal(getThemeForLines(LINES_PER_THEME).index, 1);
-  assert.equal(getThemeForLines(LINES_PER_THEME * 2 + 3).index, 2);
-  assert.equal(getThemeForLines(LINES_PER_THEME * THEMES.length).index, 0);
-  assert.equal(getThemeForLines(LINES_PER_THEME * (THEMES.length + 1)).theme.id, THEMES[1].id);
+test('themes include 10 varied tactile and monochrome themes rotating every LINES_PER_THEME lines', () => {
+  assert.equal(THEMES.length, 10);
+  assert.equal(LINES_PER_THEME, 6);
+
+  let monoCount = 0;
+  let multiCount = 0;
+  for (const theme of THEMES) {
+    assert.ok(VALID_STYLES.includes(theme.style), `Invalid style ${theme.style} for ${theme.id}`);
+    assert.equal(theme.palette.length, 7);
+    const uniqueHexes = new Set(theme.palette.map((c) => c.hex));
+    if (theme.monochrome) {
+      monoCount++;
+      assert.equal(uniqueHexes.size, 1, `Monochrome theme ${theme.id} should use 1 unified color`);
+    } else {
+      multiCount++;
+      assert.equal(uniqueHexes.size, 7, `Multi-color theme ${theme.id} should use 7 distinct colors`);
+    }
+  }
+  assert.ok(monoCount >= 4, `Expected >=4 monochrome themes, got ${monoCount}`);
+  assert.ok(multiCount >= 6, `Expected >=6 multi-color themes, got ${multiCount}`);
+
+  assert.equal(getThemeForLines(0, 0).index, 0);
+  assert.equal(getThemeForLines(LINES_PER_THEME - 1, 0).index, 0);
+  assert.equal(getThemeForLines(LINES_PER_THEME, 0).index, 1);
+  assert.equal(getThemeForLines(LINES_PER_THEME * 2 + 3, 0).index, 2);
+  assert.equal(getThemeForLines(LINES_PER_THEME * THEMES.length, 0).index, 0);
+  assert.equal(getThemeForLines(0, 3).index, 3);
+  assert.equal(getThemeForLines(LINES_PER_THEME * 2, 9).index, 1);
+  assert.equal(getThemeForLines(LINES_PER_THEME * (THEMES.length + 1), 0).theme.id, THEMES[1].id);
 });
 
 test('3-block diagonal pieces exist in SHAPES with exact coordinates', () => {
@@ -521,10 +543,10 @@ test('isGameOver respects sequential clear unlocks and detects true lockouts', (
   assert.equal(isGameOver(locked, [null, null, null]), false);
 });
 
-test('serializeState and deserializeState round-trip cleanly including clearedInCurrentTray, totalLinesCleared, and legacy payloads', () => {
+test('serializeState and deserializeState round-trip cleanly including clearedInCurrentTray, totalLinesCleared, themeOffset, and legacy payloads', () => {
   const rng = seededRng(99);
   const initial = createInitialState(1250, rng);
-  const moved = placePiece({ ...initial, combo: 2, clearedInCurrentTray: true, totalLinesCleared: 11 }, 0, 0, 0, rng).state;
+  const moved = placePiece({ ...initial, combo: 2, clearedInCurrentTray: true, totalLinesCleared: 11, themeOffset: 4 }, 0, 0, 0, rng).state;
 
   const raw = serializeState(moved);
   const restored = deserializeState(raw);
@@ -535,16 +557,19 @@ test('serializeState and deserializeState round-trip cleanly including clearedIn
   assert.equal(restored.combo, moved.combo);
   assert.equal(restored.clearedInCurrentTray, moved.clearedInCurrentTray);
   assert.equal(restored.totalLinesCleared, moved.totalLinesCleared);
+  assert.equal(restored.themeOffset, 4);
 
-  // Legacy payload missing clearedInCurrentTray and totalLinesCleared defaults safely to false/0
+  // Legacy payload missing clearedInCurrentTray, totalLinesCleared, and themeOffset defaults safely
   const legacyObj = JSON.parse(raw);
   delete legacyObj.totalLinesCleared;
   delete legacyObj.clearedInCurrentTray;
+  delete legacyObj.themeOffset;
   legacyObj.movesSinceClear = 2;
   const legacyRestored = deserializeState(JSON.stringify(legacyObj));
   assert.ok(legacyRestored);
   assert.equal(legacyRestored.clearedInCurrentTray, false);
   assert.equal(legacyRestored.totalLinesCleared, 0);
+  assert.equal(legacyRestored.themeOffset, 0);
 
   // Legacy payload containing removed 'mono' shape is rejected cleanly
   const monoObj = JSON.parse(raw);

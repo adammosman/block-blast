@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta id="meta-theme-color" name="theme-color" content="#DCE6F5" />
+  <meta id="meta-theme-color" name="theme-color" content="#E3ECF8" />
   <meta name="color-scheme" content="light" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -87,8 +87,8 @@
 
     <main class="playfield">
       <div id="theme-toast" class="theme-toast hidden" role="status" aria-live="polite">
-        <span class="theme-toast-kicker">New Theme</span>
-        <span id="theme-toast-name" class="theme-toast-name">Sky Studio</span>
+        <span id="theme-toast-kicker" class="theme-toast-kicker">New Theme</span>
+        <span id="theme-toast-name" class="theme-toast-name">Lego Bricks</span>
       </div>
       <canvas id="game-canvas" aria-label="Zack's Blocks game board"></canvas>
     </main>
@@ -119,10 +119,15 @@
           </svg>
           <span>Best <strong id="menu-best-score">0</strong></span>
         </div>
-        <div class="menu-theme-pill">
+        <button id="btn-menu-theme" class="menu-theme-pill" type="button" title="Switch theme" aria-label="Switch theme">
           <span id="menu-theme-swatch" class="menu-theme-swatch" aria-hidden="true"></span>
-          <span id="menu-theme-name">Sky Studio</span>
-        </div>
+          <span id="menu-theme-name">Lego Bricks</span>
+          <svg class="menu-theme-cycle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-15.4-6.4L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 15.4 6.4L21 16" />
+          </svg>
+        </button>
       </div>
 
       <div class="menu-actions">
