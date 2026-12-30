@@ -1,6 +1,5 @@
 import {
   BOARD_SIZE,
-  COMBO_GRACE_MOVES,
   TRAY_SIZE,
   canPlace,
   createInitialState,
@@ -307,9 +306,12 @@ function updateHud(immediateScore = false) {
       elComboLabel.textContent = `COMBO ×${state.combo}`;
     }
 
-    const remaining = clamp(COMBO_GRACE_MOVES - state.movesSinceClear, 0, COMBO_GRACE_MOVES);
+    const remainingInTray = state.tray.filter(Boolean).length;
+    const activeDots = state.clearedInCurrentTray
+      ? TRAY_SIZE
+      : clamp(remainingInTray, 0, TRAY_SIZE);
     elComboDots.forEach((dot, idx) => {
-      dot.classList.toggle('active', idx < remaining);
+      dot.classList.toggle('active', idx < activeDots);
     });
 
     if (state.combo > lastComboShown) {

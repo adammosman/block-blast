@@ -1,6 +1,5 @@
 export const BOARD_SIZE = 8;
 export const TRAY_SIZE = 3;
-export const COMBO_GRACE_MOVES = 3;
 export const ALL_CLEAR_BONUS = 300;
 
 export const PALETTE = Object.freeze([
@@ -497,7 +496,7 @@ export function createInitialState(bestScore = 0, rng = Math.random) {
     score: 0,
     bestScore: Math.max(0, Math.floor(bestScore || 0)),
     combo: 0,
-    movesSinceClear: 0,
+    clearedInCurrentTray: false,
     totalLinesCleared: 0,
     gameOver: isGameOver(board, tray),
   };
@@ -551,19 +550,11 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
   }
 
   let nextCombo = state.combo;
-  let nextMovesSinceClear = state.movesSinceClear;
+  let nextClearedInTray = Boolean(state.clearedInCurrentTray);
 
   if (linesCleared > 0) {
     nextCombo = state.combo + 1;
-    nextMovesSinceClear = 0;
-  } else if (state.combo > 0) {
-    nextMovesSinceClear = state.movesSinceClear + 1;
-    if (nextMovesSinceClear >= COMBO_GRACE_MOVES) {
-      nextCombo = 0;
-      nextMovesSinceClear = 0;
-    }
-  } else {
-    nextMovesSinceClear = 0;
+    nextClearedInTray = true;
   }
 
   const placementPoints = piece.shape.cells.length;
@@ -582,8 +573,12 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
 
   let dealtNewTray = false;
   if (nextTray.every((slot) => slot === null)) {
+    if (!nextClearedInTray) {
+      nextCombo = 0;
+    }
     const fresh = generateSmartTray(nextBoard, rng);
     for (let i = 0; i < TRAY_SIZE; i++) nextTray[i] = fresh[i];
+    nextClearedInTray = false;
     dealtNewTray = true;
   }
 
@@ -595,7 +590,7 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
     score: nextScore,
     bestScore: nextBestScore,
     combo: nextCombo,
-    movesSinceClear: nextMovesSinceClear,
+    clearedInCurrentTray: nextClearedInTray,
     totalLinesCleared: nextTotalLinesCleared,
     gameOver: nextGameOver,
   };
@@ -631,7 +626,7 @@ export function serializeState(state) {
     score: state.score,
     bestScore: state.bestScore,
     combo: state.combo,
-    movesSinceClear: state.movesSinceClear,
+    clearedInCurrentTray: Boolean(state.clearedInCurrentTray),
     totalLinesCleared: Math.max(0, Math.floor(state.totalLinesCleared || 0)),
     gameOver: Boolean(state.gameOver),
   });
@@ -684,7 +679,14 @@ export function deserializeState(raw) {
   if (!Number.isFinite(data.score) || data.score < 0) return null;
   if (!Number.isFinite(data.bestScore) || data.bestScore < 0) return null;
   if (!isValidInt(data.combo, 0, 10000)) return null;
-  if (!isValidInt(data.movesSinceClear, 0, COMBO_GRACE_MOVES)) return null;
+
+  const clearedInCurrentTray =
+    data.clearedInCurrentTray === undefined
+      ? false
+      : typeof data.clearedInCurrentTray === 'boolean'
+        ? data.clearedInCurrentTray
+        : null;
+  if (clearedInCurrentTray === null) return null;
 
   const totalLinesCleared =
     data.totalLinesCleared === undefined
@@ -703,7 +705,7 @@ export function deserializeState(raw) {
     score,
     bestScore,
     combo: data.combo,
-    movesSinceClear: data.combo > 0 ? data.movesSinceClear : 0,
+    clearedInCurrentTray: data.combo > 0 ? clearedInCurrentTray : false,
     totalLinesCleared,
     gameOver: isGameOver(board, tray),
   };

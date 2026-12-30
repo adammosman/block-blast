@@ -104,7 +104,7 @@ test('single row clear, single column clear, and simultaneous cross clear', () =
     score: 0,
     bestScore: 0,
     combo: 0,
-    movesSinceClear: 0,
+    clearedInCurrentTray: false,
     totalLinesCleared: 0,
     gameOver: false,
   };
@@ -130,7 +130,7 @@ test('single row clear, single column clear, and simultaneous cross clear', () =
     score: 0,
     bestScore: 0,
     combo: 0,
-    movesSinceClear: 0,
+    clearedInCurrentTray: false,
     totalLinesCleared: 3,
     gameOver: false,
   };
@@ -171,7 +171,7 @@ test('single row clear, single column clear, and simultaneous cross clear', () =
     score: 0,
     bestScore: 0,
     combo: 0,
-    movesSinceClear: 0,
+    clearedInCurrentTray: false,
     totalLinesCleared: 0,
     gameOver: false,
   };
@@ -183,7 +183,7 @@ test('single row clear, single column clear, and simultaneous cross clear', () =
   assert.deepEqual(getCompletedLines(xRes.state.board), { rows: [], cols: [] });
 });
 
-test('combo streak increments with boosted points, survives 2 dry moves, and resets on the 3rd dry move', () => {
+test('combo stacks across first block of tray 1 and last block of tray 2 (6 blocks, 2 clears)', () => {
   const board = createEmptyBoard();
   for (let c = 0; c < 6; c++) {
     board[0][c] = 1;
@@ -197,63 +197,104 @@ test('combo streak increments with boosted points, survives 2 dry moves, and res
     score: 0,
     bestScore: 0,
     combo: 0,
-    movesSinceClear: 0,
+    clearedInCurrentTray: false,
     totalLinesCleared: 0,
     gameOver: false,
   };
 
-  // Move 1: clear row 0 -> combo becomes 1
+  // Tray 1, block 1: clears row 0 -> combo becomes 1, locked in for tray 1
   let res = placePiece(state, 0, 0, 6);
   state = res.state;
   assert.equal(state.combo, 1);
-  assert.equal(state.movesSinceClear, 0);
+  assert.equal(state.clearedInCurrentTray, true);
   assert.equal(res.clearPoints, 10);
 
-  // Move 2: non-clearing -> movesSinceClear = 1, combo still 1
+  // Tray 1, block 2: no clear
   res = placePiece(state, 1, 5, 0);
   state = res.state;
   assert.equal(state.combo, 1);
-  assert.equal(state.movesSinceClear, 1);
+  assert.equal(state.clearedInCurrentTray, true);
 
-  // Move 3: non-clearing -> movesSinceClear = 2, combo still 1
+  // Tray 1, block 3: no clear -> tray 2 dealt, combo stays 1, flag resets to false
   res = placePiece(state, 2, 5, 3);
   state = res.state;
+  assert.equal(res.dealtNewTray, true);
   assert.equal(state.combo, 1);
-  assert.equal(state.movesSinceClear, 2);
+  assert.equal(state.clearedInCurrentTray, false);
 
-  // Override tray for deterministic next move
+  // Override tray 2 deterministically
   state = {
     ...state,
     tray: [makePiece('dom_h', 4), makePiece('dom_h', 5), makePiece('dom_h', 6)],
   };
 
-  // Move 4: clears row 1 right at end of grace window -> combo increments to 2 with boosted points!
-  res = placePiece(state, 0, 1, 6);
+  // Tray 2, block 1: no clear -> combo stays alive
+  res = placePiece(state, 0, 6, 0);
   state = res.state;
+  assert.equal(state.combo, 1);
+  assert.equal(state.clearedInCurrentTray, false);
+
+  // Tray 2, block 2: no clear -> combo STILL alive
+  res = placePiece(state, 1, 6, 3);
+  state = res.state;
+  assert.equal(state.combo, 1);
+  assert.equal(state.clearedInCurrentTray, false);
+
+  // Tray 2, block 3 (6th block overall!): clears row 1 -> combo stacks to 2 with boosted points!
+  res = placePiece(state, 2, 1, 6);
+  state = res.state;
+  assert.equal(res.dealtNewTray, true);
   assert.equal(state.combo, 2);
-  assert.equal(state.movesSinceClear, 0);
+  assert.equal(state.clearedInCurrentTray, false);
   assert.equal(state.totalLinesCleared, 2);
   assert.equal(res.clearPoints, 65);
 
-  // 3 consecutive non-clearing placements reset combo to 0
-  res = placePiece(state, 1, 6, 0);
-  state = res.state;
-  assert.equal(state.combo, 2);
-  assert.equal(state.movesSinceClear, 1);
-
-  res = placePiece(state, 2, 6, 3);
-  state = res.state;
-  assert.equal(state.combo, 2);
-  assert.equal(state.movesSinceClear, 2);
-
+  // Verify a full empty tray of 3 non-clearing moves resets combo to 0 at tray end
   state = {
     ...state,
     tray: [makePiece('dom_h', 1), makePiece('dom_h', 2), makePiece('dom_h', 3)],
   };
-  res = placePiece(state, 0, 4, 0);
-  state = res.state;
-  assert.equal(state.combo, 0);
-  assert.equal(state.movesSinceClear, 0);
+  res = placePiece(state, 0, 3, 0);
+  assert.equal(res.state.combo, 2);
+  res = placePiece(res.state, 1, 3, 3);
+  assert.equal(res.state.combo, 2);
+  res = placePiece(res.state, 2, 4, 0);
+  assert.equal(res.dealtNewTray, true);
+  assert.equal(res.state.combo, 0);
+  assert.equal(res.state.clearedInCurrentTray, false);
+});
+
+test('multiple clears within the same group of 3 blocks each increment combo', () => {
+  const board = createEmptyBoard();
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 6; c++) board[r][c] = 1;
+  }
+  board[7][7] = 2;
+
+  let state = {
+    board,
+    tray: [makePiece('dom_h', 1), makePiece('dom_h', 2), makePiece('dom_h', 3)],
+    score: 0,
+    bestScore: 0,
+    combo: 0,
+    clearedInCurrentTray: false,
+    totalLinesCleared: 0,
+    gameOver: false,
+  };
+
+  let res = placePiece(state, 0, 0, 6);
+  assert.equal(res.combo, 1);
+  assert.equal(res.clearPoints, 10);
+
+  res = placePiece(res.state, 1, 1, 6);
+  assert.equal(res.combo, 2);
+  assert.equal(res.clearPoints, 65);
+
+  res = placePiece(res.state, 2, 2, 6);
+  assert.equal(res.combo, 3);
+  assert.equal(res.clearPoints, 110);
+  assert.equal(res.dealtNewTray, true);
+  assert.equal(res.state.clearedInCurrentTray, false);
 });
 
 test('theme index advances every LINES_PER_THEME lines cleared and wraps cleanly', () => {
@@ -333,7 +374,7 @@ test('isGameOver respects sequential clear unlocks and detects true lockouts', (
       score: 0,
       bestScore: 0,
       combo: 0,
-      movesSinceClear: 0,
+      clearedInCurrentTray: false,
       totalLinesCleared: 0,
       gameOver: false,
     },
@@ -355,10 +396,10 @@ test('isGameOver respects sequential clear unlocks and detects true lockouts', (
   assert.equal(isGameOver(locked, [null, null, null]), false);
 });
 
-test('serializeState and deserializeState round-trip cleanly including totalLinesCleared and legacy payloads', () => {
+test('serializeState and deserializeState round-trip cleanly including clearedInCurrentTray, totalLinesCleared, and legacy payloads', () => {
   const rng = seededRng(99);
   const initial = createInitialState(1250, rng);
-  const moved = placePiece({ ...initial, totalLinesCleared: 11 }, 0, 0, 0, rng).state;
+  const moved = placePiece({ ...initial, combo: 2, clearedInCurrentTray: true, totalLinesCleared: 11 }, 0, 0, 0, rng).state;
 
   const raw = serializeState(moved);
   const restored = deserializeState(raw);
@@ -367,14 +408,17 @@ test('serializeState and deserializeState round-trip cleanly including totalLine
   assert.equal(restored.score, moved.score);
   assert.equal(restored.bestScore, moved.bestScore);
   assert.equal(restored.combo, moved.combo);
-  assert.equal(restored.movesSinceClear, moved.movesSinceClear);
+  assert.equal(restored.clearedInCurrentTray, moved.clearedInCurrentTray);
   assert.equal(restored.totalLinesCleared, moved.totalLinesCleared);
 
-  // Legacy payload missing totalLinesCleared defaults safely to 0
+  // Legacy payload missing clearedInCurrentTray and totalLinesCleared defaults safely to false/0
   const legacyObj = JSON.parse(raw);
   delete legacyObj.totalLinesCleared;
+  delete legacyObj.clearedInCurrentTray;
+  legacyObj.movesSinceClear = 2;
   const legacyRestored = deserializeState(JSON.stringify(legacyObj));
   assert.ok(legacyRestored);
+  assert.equal(legacyRestored.clearedInCurrentTray, false);
   assert.equal(legacyRestored.totalLinesCleared, 0);
 
   // Legacy payload containing removed 'mono' shape is rejected cleanly
