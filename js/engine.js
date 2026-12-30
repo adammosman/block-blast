@@ -23,7 +23,7 @@ export function calculateClearPoints(linesCleared, combo) {
   return baseClear * combo * 2 + (combo - 1) * 25 * linesCleared;
 }
 
-function makeShape(id, family, weight, cells) {
+function makeShape(id, family, weight, cells, tier = 'medium') {
   let minR = Infinity;
   let minC = Infinity;
   for (const [r, c] of cells) {
@@ -42,6 +42,7 @@ function makeShape(id, family, weight, cells) {
   return Object.freeze({
     id,
     family,
+    tier,
     weight,
     cells: Object.freeze(normalized.map(([r, c]) => Object.freeze([r, c]))),
     rows: maxR + 1,
@@ -71,7 +72,7 @@ function signature(cells) {
     .join('|');
 }
 
-function expandOrientations(baseId, family, totalWeight, baseCells, allowFlip = false) {
+function expandOrientations(baseId, family, totalWeight, baseCells, allowFlip = false, tier = 'medium') {
   const seen = new Set();
   const variants = [];
   const seeds = allowFlip ? [baseCells, flipCellsH(baseCells)] : [baseCells];
@@ -88,56 +89,68 @@ function expandOrientations(baseId, family, totalWeight, baseCells, allowFlip = 
   }
   const perWeight = totalWeight / variants.length;
   return variants.map((cells, idx) =>
-    makeShape(`${baseId}_${idx}`, family, perWeight, cells)
+    makeShape(`${baseId}_${idx}`, family, perWeight, cells, tier)
   );
 }
 
 // Note: 1-block pieces are intentionally excluded.
 export const SHAPES = Object.freeze([
   // Dominoes
-  makeShape('dom_h', 'domino', 3.8, [[0, 0], [0, 1]]),
-  makeShape('dom_v', 'domino', 3.8, [[0, 0], [1, 0]]),
+  makeShape('dom_h', 'domino', 3.8, [[0, 0], [0, 1]], 'easy'),
+  makeShape('dom_v', 'domino', 3.8, [[0, 0], [1, 0]], 'easy'),
 
-  // 2-cell diagonals (low weight)
-  makeShape('diag_dr', 'diag2', 1.2, [[0, 0], [1, 1]]),
-  makeShape('diag_dl', 'diag2', 1.2, [[0, 1], [1, 0]]),
+  // 2-cell & 3-cell diagonals
+  makeShape('diag_dr', 'diag2', 1.5, [[0, 0], [1, 1]], 'hard'),
+  makeShape('diag_dl', 'diag2', 1.5, [[0, 1], [1, 0]], 'hard'),
+  makeShape('diag3_dr', 'diag3', 2.2, [[0, 0], [1, 1], [2, 2]], 'hard'),
+  makeShape('diag3_dl', 'diag3', 2.2, [[0, 2], [1, 1], [2, 0]], 'hard'),
 
   // Straight 3, 4, 5
-  makeShape('tri_h', 'line3', 5.0, [[0, 0], [0, 1], [0, 2]]),
-  makeShape('tri_v', 'line3', 5.0, [[0, 0], [1, 0], [2, 0]]),
-  makeShape('quad_h', 'line4', 4.0, [[0, 0], [0, 1], [0, 2], [0, 3]]),
-  makeShape('quad_v', 'line4', 4.0, [[0, 0], [1, 0], [2, 0], [3, 0]]),
-  makeShape('pent_h', 'line5', 2.8, [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]]),
-  makeShape('pent_v', 'line5', 2.8, [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]),
+  makeShape('tri_h', 'line3', 5.0, [[0, 0], [0, 1], [0, 2]], 'easy'),
+  makeShape('tri_v', 'line3', 5.0, [[0, 0], [1, 0], [2, 0]], 'easy'),
+  makeShape('quad_h', 'line4', 4.0, [[0, 0], [0, 1], [0, 2], [0, 3]], 'medium'),
+  makeShape('quad_v', 'line4', 4.0, [[0, 0], [1, 0], [2, 0], [3, 0]], 'medium'),
+  makeShape('pent_h', 'line5', 2.8, [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]], 'hard'),
+  makeShape('pent_v', 'line5', 2.8, [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], 'hard'),
 
   // Rectangles / squares
-  makeShape('sq_2x2', 'sq2', 7.4, [[0, 0], [0, 1], [1, 0], [1, 1]]),
-  makeShape('rect_2x3', 'rect23', 3.8, [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]),
-  makeShape('rect_3x2', 'rect23', 3.8, [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]]),
+  makeShape('sq_2x2', 'sq2', 7.4, [[0, 0], [0, 1], [1, 0], [1, 1]], 'easy'),
+  makeShape('rect_2x3', 'rect23', 3.8, [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]], 'hard'),
+  makeShape('rect_3x2', 'rect23', 3.8, [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]], 'hard'),
   makeShape('sq_3x3', 'sq3', 4.2, [
     [0, 0], [0, 1], [0, 2],
     [1, 0], [1, 1], [1, 2],
     [2, 0], [2, 1], [2, 2],
-  ]),
+  ], 'hard'),
 
   // Small L (3 cells, 4 rotations)
-  ...expandOrientations('smL', 'smallL', 9.2, [[0, 0], [1, 0], [1, 1]], false),
+  ...expandOrientations('smL', 'smallL', 9.2, [[0, 0], [1, 0], [1, 1]], false, 'easy'),
 
   // Big 3x3 L (5 cells, 4 rotations)
-  ...expandOrientations('bigL', 'bigL', 7.4, [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], false),
+  ...expandOrientations('bigL', 'bigL', 7.4, [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], false, 'hard'),
 
   // Tetromino L & J (8 orientations)
-  ...expandOrientations('tetL', 'tetL', 12.0, [[0, 0], [1, 0], [2, 0], [2, 1]], true),
+  ...expandOrientations('tetL', 'tetL', 12.0, [[0, 0], [1, 0], [2, 0], [2, 1]], true, 'medium'),
 
   // Tetromino T (4 orientations)
-  ...expandOrientations('tetT', 'tetT', 8.0, [[0, 0], [0, 1], [0, 2], [1, 1]], false),
+  ...expandOrientations('tetT', 'tetT', 8.0, [[0, 0], [0, 1], [0, 2], [1, 1]], false, 'medium'),
 
   // Tetromino S & Z (4 orientations)
-  ...expandOrientations('tetS', 'tetS', 7.2, [[0, 1], [0, 2], [1, 0], [1, 1]], true),
+  ...expandOrientations('tetS', 'tetS', 7.2, [[0, 1], [0, 2], [1, 0], [1, 1]], true, 'hard'),
 ]);
 
 const SHAPE_BY_ID = new Map(SHAPES.map((s) => [s.id, s]));
-const TOTAL_WEIGHT = SHAPES.reduce((sum, s) => sum + s.weight, 0);
+
+export function getDifficultyFactor(score = 0) {
+  return Math.max(0, Math.min(1, (score || 0) / 10000));
+}
+
+export function getEffectiveShapeWeight(shape, difficulty = 0) {
+  const d = Math.max(0, Math.min(1, difficulty || 0));
+  if (shape.tier === 'easy') return shape.weight * (1 - 0.42 * d);
+  if (shape.tier === 'hard') return shape.weight * (1 + 0.85 * d);
+  return shape.weight * (1 + 0.05 * d);
+}
 
 export function getShapeById(id) {
   return SHAPE_BY_ID.get(id) || null;
@@ -266,24 +279,32 @@ function applyPlacementMut(board, shape, row, col, colorId) {
   return { rows, cols };
 }
 
-function pickWeightedShape(rng, pool = SHAPES, totalWeight = TOTAL_WEIGHT) {
-  let target = rng() * totalWeight;
+function pickWeightedShape(rng, pool = SHAPES, difficulty = 0) {
+  let total = 0;
   for (let i = 0; i < pool.length; i++) {
-    target -= pool[i].weight;
+    total += getEffectiveShapeWeight(pool[i], difficulty);
+  }
+  let target = rng() * total;
+  for (let i = 0; i < pool.length; i++) {
+    target -= getEffectiveShapeWeight(pool[i], difficulty);
     if (target <= 0) return pool[i];
   }
   return pool[pool.length - 1];
 }
 
-function pickDistinctColors(count, rng) {
-  const ids = PALETTE.map((p) => p.id);
-  for (let i = ids.length - 1; i > 0; i--) {
+function shuffleArray(items, rng) {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
-    const tmp = ids[i];
-    ids[i] = ids[j];
-    ids[j] = tmp;
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
   }
-  return ids.slice(0, count);
+  return arr;
+}
+
+function pickDistinctColors(count, rng) {
+  return shuffleArray(PALETTE.map((p) => p.id), rng).slice(0, count);
 }
 
 function createPiece(shape, colorId) {
@@ -294,29 +315,68 @@ function createPiece(shape, colorId) {
   };
 }
 
-function countClearingBonus(board, shape, row, col) {
-  let lineHits = 0;
-  const touchedRows = new Set();
-  const touchedCols = new Set();
-  for (const [dr, dc] of shape.cells) {
-    touchedRows.add(row + dr);
-    touchedCols.add(col + dc);
+function getLineEmptyCounts(board) {
+  const rowEmpty = new Array(BOARD_SIZE).fill(0);
+  const colEmpty = new Array(BOARD_SIZE).fill(0);
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      if (board[r][c] === 0) {
+        rowEmpty[r]++;
+        colEmpty[c]++;
+      }
+    }
   }
-  for (const r of touchedRows) {
-    let empty = 0;
-    for (let c = 0; c < BOARD_SIZE; c++) if (board[r][c] === 0) empty++;
-    let placedInRow = 0;
-    for (const [dr] of shape.cells) if (row + dr === r) placedInRow++;
-    if (empty === placedInRow) lineHits++;
+  let minRowEmpty = BOARD_SIZE + 1;
+  let minColEmpty = BOARD_SIZE + 1;
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    if (rowEmpty[i] > 0 && rowEmpty[i] < minRowEmpty) minRowEmpty = rowEmpty[i];
+    if (colEmpty[i] > 0 && colEmpty[i] < minColEmpty) minColEmpty = colEmpty[i];
   }
-  for (const c of touchedCols) {
-    let empty = 0;
-    for (let r = 0; r < BOARD_SIZE; r++) if (board[r][c] === 0) empty++;
-    let placedInCol = 0;
-    for (const [, dc] of shape.cells) if (col + dc === c) placedInCol++;
-    if (empty === placedInCol) lineHits++;
+  const minEmpty = Math.min(minRowEmpty, minColEmpty);
+  return { rowEmpty, colEmpty, minRowEmpty, minColEmpty, minEmpty };
+}
+
+function scorePlacementForClear(shape, row, col, rowEmpty, colEmpty) {
+  const rowAdd = new Map();
+  const colAdd = new Map();
+  for (let i = 0; i < shape.cells.length; i++) {
+    const r = row + shape.cells[i][0];
+    const c = col + shape.cells[i][1];
+    rowAdd.set(r, (rowAdd.get(r) || 0) + 1);
+    colAdd.set(c, (colAdd.get(c) || 0) + 1);
   }
-  return lineHits;
+  let clears = 0;
+  let bestLineRemaining = BOARD_SIZE;
+  for (const [r, add] of rowAdd) {
+    const rem = rowEmpty[r] - add;
+    if (rem === 0) clears++;
+    else if (rem < bestLineRemaining) bestLineRemaining = rem;
+  }
+  for (const [c, add] of colAdd) {
+    const rem = colEmpty[c] - add;
+    if (rem === 0) clears++;
+    else if (rem < bestLineRemaining) bestLineRemaining = rem;
+  }
+  if (clears > 0) bestLineRemaining = 0;
+  return { clears, bestLineRemaining };
+}
+
+function hasImmediateClear(board, shape, lineCounts = null) {
+  const counts = lineCounts || getLineEmptyCounts(board);
+  if (shape.cols < counts.minRowEmpty && shape.rows < counts.minColEmpty) {
+    return false;
+  }
+  const maxR = BOARD_SIZE - shape.rows;
+  const maxC = BOARD_SIZE - shape.cols;
+  for (let r = 0; r <= maxR; r++) {
+    for (let c = 0; c <= maxC; c++) {
+      if (!canPlace(board, shape, r, c)) continue;
+      if (scorePlacementForClear(shape, r, c, counts.rowEmpty, counts.colEmpty).clears > 0) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 const PERMUTATIONS_3 = [
@@ -328,16 +388,41 @@ const PERMUTATIONS_3 = [
   [2, 1, 0],
 ];
 
-function canPlaceSequence(board, shapes, idx, budget) {
-  if (idx >= shapes.length) return true;
+function buildSuffixCellCounts(shapes) {
+  const suffix = new Array(shapes.length + 1).fill(0);
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    suffix[i] = suffix[i + 1] + shapes[i].cells.length;
+  }
+  return suffix;
+}
+
+function canPlaceSequence(board, shapes, idx, budget, requireClear, clearedSoFar, suffixCells) {
+  if (idx >= shapes.length) {
+    return !requireClear || clearedSoFar;
+  }
   if (budget.nodes <= 0) return false;
   budget.nodes--;
 
   const shape = shapes[idx];
+  const needClear = requireClear && !clearedSoFar;
   const isLast = idx === shapes.length - 1;
-  if (isLast) {
-    return hasAnyPlacement(board, shape);
+
+  let counts = null;
+  if (needClear) {
+    counts = getLineEmptyCounts(board);
+    if (suffixCells[idx] < counts.minEmpty) return false;
+    if (isLast && shape.cols < counts.minRowEmpty && shape.rows < counts.minColEmpty) {
+      return false;
+    }
   }
+
+  if (isLast) {
+    return needClear
+      ? hasImmediateClear(board, shape, counts)
+      : hasAnyPlacement(board, shape);
+  }
+
+  if (!counts) counts = getLineEmptyCounts(board);
 
   const maxR = BOARD_SIZE - shape.rows;
   const maxC = BOARD_SIZE - shape.cols;
@@ -345,24 +430,27 @@ function canPlaceSequence(board, shapes, idx, budget) {
 
   for (let r = 0; r <= maxR; r++) {
     for (let c = 0; c <= maxC; c++) {
-      if (canPlace(board, shape, r, c)) {
-        const clears = countClearingBonus(board, shape, r, c);
-        candidates.push([clears, r, c]);
-      }
+      if (!canPlace(board, shape, r, c)) continue;
+      const { clears, bestLineRemaining } = scorePlacementForClear(
+        shape, r, c, counts.rowEmpty, counts.colEmpty
+      );
+      const priority = (clears > 0 ? 1000 + clears * 100 : 0) + (BOARD_SIZE - bestLineRemaining);
+      candidates.push([priority, r, c]);
     }
   }
   if (candidates.length === 0) return false;
 
   candidates.sort((a, b) => b[0] - a[0]);
 
-  const branchCap = budget.branchCap;
-  const limit = Math.min(candidates.length, branchCap);
-
+  const limit = Math.min(candidates.length, budget.branchCap);
   for (let i = 0; i < limit; i++) {
     const [, r, c] = candidates[i];
     const next = cloneBoard(board);
-    applyPlacementMut(next, shape, r, c, 1);
-    if (canPlaceSequence(next, shapes, idx + 1, budget)) return true;
+    const { rows, cols } = applyPlacementMut(next, shape, r, c, 1);
+    const nextCleared = clearedSoFar || rows.length > 0 || cols.length > 0;
+    if (canPlaceSequence(next, shapes, idx + 1, budget, requireClear, nextCleared, suffixCells)) {
+      return true;
+    }
     if (budget.nodes <= 0) return false;
   }
   return false;
@@ -375,16 +463,23 @@ export function isTraySolvable(board, tray, opts = {}) {
     if (piece && piece.shape) shapes.push(piece.shape);
   }
   if (shapes.length === 0) return true;
-  if (shapes.length === 1) return hasAnyPlacement(board, shapes[0]);
 
+  const requireClear = Boolean(opts.requireClear);
   const nodeLimit = opts.nodeLimit ?? 160;
   const branchCap = opts.branchCap ?? 8;
+
+  if (shapes.length === 1) {
+    return requireClear
+      ? hasImmediateClear(board, shapes[0])
+      : hasAnyPlacement(board, shapes[0]);
+  }
 
   if (shapes.length === 2) {
     const orders = [[0, 1], [1, 0]];
     for (const order of orders) {
+      const ordered = [shapes[order[0]], shapes[order[1]]];
       const budget = { nodes: nodeLimit, branchCap };
-      if (canPlaceSequence(board, [shapes[order[0]], shapes[order[1]]], 0, budget)) {
+      if (canPlaceSequence(board, ordered, 0, budget, requireClear, false, buildSuffixCellCounts(ordered))) {
         return true;
       }
     }
@@ -394,31 +489,159 @@ export function isTraySolvable(board, tray, opts = {}) {
   for (const perm of PERMUTATIONS_3) {
     const ordered = [shapes[perm[0]], shapes[perm[1]], shapes[perm[2]]];
     const budget = { nodes: nodeLimit, branchCap };
-    if (canPlaceSequence(board, ordered, 0, budget)) {
+    if (canPlaceSequence(board, ordered, 0, budget, requireClear, false, buildSuffixCellCounts(ordered))) {
       return true;
     }
   }
   return false;
 }
 
-export function generateSmartTray(board, rng = Math.random) {
-  const colors = pickDistinctColors(TRAY_SIZE, rng);
-  const maxAttempts = 45;
-  const filled = countFilledCells(board);
+function findImmediateClearingShapes(board, lineCounts = null) {
+  const counts = lineCounts || getLineEmptyCounts(board);
+  return SHAPES.filter((s) => hasImmediateClear(board, s, counts));
+}
 
+function findCollaborativeClearPair(board, lineCounts, difficulty, rng) {
+  const targets = [];
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    if (lineCounts.rowEmpty[i] >= 2 && lineCounts.rowEmpty[i] <= BOARD_SIZE) {
+      targets.push({ isRow: true, index: i, empty: lineCounts.rowEmpty[i] });
+    }
+    if (lineCounts.colEmpty[i] >= 2 && lineCounts.colEmpty[i] <= BOARD_SIZE) {
+      targets.push({ isRow: false, index: i, empty: lineCounts.colEmpty[i] });
+    }
+  }
+  if (targets.length === 0) return null;
+
+  targets.sort((a, b) => a.empty - b.empty);
+  const topTargets = targets.slice(0, 4);
+
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const target = topTargets[attempt % topTargets.length];
+    const sA = pickWeightedShape(rng, SHAPES, difficulty);
+    if (target.isRow ? sA.cols < 2 : sA.rows < 2) continue;
+
+    // Find a valid placement of sA that fills >= 2 empty cells on the target line.
+    const maxR = BOARD_SIZE - sA.rows;
+    const maxC = BOARD_SIZE - sA.cols;
+    let chosenPos = null;
+    const rStart = target.isRow ? Math.max(0, target.index - sA.rows + 1) : 0;
+    const rEnd = target.isRow ? Math.min(maxR, target.index) : maxR;
+    const cStart = target.isRow ? 0 : Math.max(0, target.index - sA.cols + 1);
+    const cEnd = target.isRow ? maxC : Math.min(maxC, target.index);
+
+    for (let r = rStart; r <= rEnd && !chosenPos; r++) {
+      for (let c = cStart; c <= cEnd; c++) {
+        let onTarget = 0;
+        for (let i = 0; i < sA.cells.length; i++) {
+          const cr = r + sA.cells[i][0];
+          const cc = c + sA.cells[i][1];
+          if (target.isRow ? cr === target.index : cc === target.index) onTarget++;
+        }
+        if (onTarget < 2) continue;
+        if (canPlace(board, sA, r, c)) {
+          chosenPos = [r, c];
+          break;
+        }
+      }
+    }
+    if (!chosenPos) continue;
+
+    const sim = cloneBoard(board);
+    const { rows, cols } = applyPlacementMut(sim, sA, chosenPos[0], chosenPos[1], 1);
+    if (rows.length > 0 || cols.length > 0) {
+      const sB = pickWeightedShape(rng, SHAPES, difficulty);
+      return [sA, sB];
+    }
+
+    const simCounts = getLineEmptyCounts(sim);
+    const finishers = findImmediateClearingShapes(sim, simCounts);
+    if (finishers.length > 0) {
+      const sB = pickWeightedShape(rng, finishers, difficulty);
+      return [sA, sB];
+    }
+  }
+  return null;
+}
+
+function notAllSameShape(shapes) {
+  return !(shapes[0].id === shapes[1].id && shapes[1].id === shapes[2].id);
+}
+
+export function generateSmartTray(board, rng = Math.random, options = {}) {
+  const colors = pickDistinctColors(TRAY_SIZE, rng);
+  const filled = countFilledCells(board);
+  const difficulty = getDifficultyFactor(options.score || 0);
+  const wantClear = options.preferClear !== undefined ? Boolean(options.preferClear) : filled >= 10;
+
+  const clearSearchOpts = filled >= 40
+    ? { requireClear: true, nodeLimit: 120, branchCap: 7 }
+    : { requireClear: true, nodeLimit: 75, branchCap: 5 };
+
+  // Tier 1: Organic difficulty-weighted draws that keep a combo line-clear possible.
+  if (wantClear) {
+    for (let attempt = 0; attempt < 25; attempt++) {
+      const shapes = [
+        pickWeightedShape(rng, SHAPES, difficulty),
+        pickWeightedShape(rng, SHAPES, difficulty),
+        pickWeightedShape(rng, SHAPES, difficulty),
+      ];
+      if (!notAllSameShape(shapes)) continue;
+      const candidate = shapes.map((s, idx) => createPiece(s, colors[idx]));
+      if (isTraySolvable(board, candidate, clearSearchOpts)) {
+        return candidate;
+      }
+    }
+
+    // Tier 2a: Targeted 1-piece clear anchor so at least one piece completes a line.
+    const lineCounts = getLineEmptyCounts(board);
+    const clearingNow = findImmediateClearingShapes(board, lineCounts);
+    const fitting = SHAPES.filter((s) => hasAnyPlacement(board, s));
+    const companionPool = fitting.length >= 2 ? fitting : SHAPES;
+
+    if (clearingNow.length > 0) {
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const anchor = pickWeightedShape(rng, clearingNow, difficulty);
+        const s2 = pickWeightedShape(rng, companionPool, difficulty);
+        const s3 = pickWeightedShape(rng, companionPool, difficulty);
+        const shapes = shuffleArray([anchor, s2, s3], rng);
+        if (!notAllSameShape(shapes)) continue;
+        const candidate = shapes.map((s, idx) => createPiece(s, colors[idx]));
+        if (isTraySolvable(board, candidate, { requireClear: true, nodeLimit: 120, branchCap: 7 })) {
+          return candidate;
+        }
+      }
+    }
+
+    // Tier 2b: Collaborative 2-piece clear pair (great for sparse or post-All-Clear boards).
+    const pair = findCollaborativeClearPair(board, lineCounts, difficulty, rng);
+    if (pair) {
+      for (let attempt = 0; attempt < 15; attempt++) {
+        let s3 = pickWeightedShape(rng, companionPool, difficulty);
+        if (pair[0].id === pair[1].id && pair[1].id === s3.id && companionPool.length > 1) {
+          s3 = companionPool.find((cand) => cand.id !== s3.id) || s3;
+        }
+        const shapes = shuffleArray([pair[0], pair[1], s3], rng);
+        const candidate = shapes.map((s, idx) => createPiece(s, colors[idx]));
+        if (isTraySolvable(board, candidate, { requireClear: true, nodeLimit: 120, branchCap: 7 })) {
+          return candidate;
+        }
+      }
+    }
+  }
+
+  // Tier 3: Standard solvable 3-piece draw (no clear requirement).
   const searchOpts = filled >= 40
     ? { nodeLimit: 180, branchCap: 10 }
     : { nodeLimit: 90, branchCap: 6 };
 
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+  for (let attempt = 0; attempt < 30; attempt++) {
     const shapes = [
-      pickWeightedShape(rng),
-      pickWeightedShape(rng),
-      pickWeightedShape(rng),
+      pickWeightedShape(rng, SHAPES, difficulty),
+      pickWeightedShape(rng, SHAPES, difficulty),
+      pickWeightedShape(rng, SHAPES, difficulty),
     ];
-    if (shapes[0].id === shapes[1].id && shapes[1].id === shapes[2].id) {
-      continue;
-    }
+    if (!notAllSameShape(shapes)) continue;
     const candidate = shapes.map((s, idx) => createPiece(s, colors[idx]));
     if (isTraySolvable(board, candidate, searchOpts)) {
       return candidate;
@@ -429,7 +652,7 @@ export function generateSmartTray(board, rng = Math.random) {
   if (fitting.length === 0) {
     const fallbackShapes = [];
     for (let i = 0; i < TRAY_SIZE; i++) {
-      let s = pickWeightedShape(rng);
+      let s = pickWeightedShape(rng, SHAPES, difficulty);
       if (i === 2 && fallbackShapes[0].id === s.id && fallbackShapes[1].id === s.id) {
         s = SHAPES.find((cand) => cand.id !== s.id) || s;
       }
@@ -438,17 +661,13 @@ export function generateSmartTray(board, rng = Math.random) {
     return fallbackShapes.map((s, idx) => createPiece(s, colors[idx]));
   }
 
-  const fittingWeight = fitting.reduce((sum, s) => sum + s.weight, 0);
-
   for (let attempt = 0; attempt < 25; attempt++) {
     const shapes = [
-      pickWeightedShape(rng, fitting, fittingWeight),
-      pickWeightedShape(rng, fitting, fittingWeight),
-      pickWeightedShape(rng, fitting, fittingWeight),
+      pickWeightedShape(rng, fitting, difficulty),
+      pickWeightedShape(rng, fitting, difficulty),
+      pickWeightedShape(rng, fitting, difficulty),
     ];
-    if (fitting.length > 1 && shapes[0].id === shapes[1].id && shapes[1].id === shapes[2].id) {
-      continue;
-    }
+    if (fitting.length > 1 && !notAllSameShape(shapes)) continue;
     const candidate = shapes.map((s, idx) => createPiece(s, colors[idx]));
     if (isTraySolvable(board, candidate, { nodeLimit: 180, branchCap: 10 })) {
       return candidate;
@@ -458,12 +677,10 @@ export function generateSmartTray(board, rng = Math.random) {
   const fallback = [];
   for (let i = 0; i < TRAY_SIZE; i++) {
     let s;
-    if (i === 0) {
-      s = pickWeightedShape(rng, fitting, fittingWeight);
-    } else if (fitting.length >= 2) {
-      s = pickWeightedShape(rng, fitting, fittingWeight);
+    if (i === 0 || fitting.length >= 2) {
+      s = pickWeightedShape(rng, fitting, difficulty);
     } else {
-      s = pickWeightedShape(rng);
+      s = pickWeightedShape(rng, SHAPES, difficulty);
     }
     if (i === 2 && fallback[0].id === s.id && fallback[1].id === s.id) {
       const altPool = fitting.length > 1 ? fitting : SHAPES;
@@ -576,7 +793,10 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
     if (!nextClearedInTray) {
       nextCombo = 0;
     }
-    const fresh = generateSmartTray(nextBoard, rng);
+    const fresh = generateSmartTray(nextBoard, rng, {
+      preferClear: nextCombo > 0 || countFilledCells(nextBoard) >= 10,
+      score: nextScore,
+    });
     for (let i = 0; i < TRAY_SIZE; i++) nextTray[i] = fresh[i];
     nextClearedInTray = false;
     dealtNewTray = true;

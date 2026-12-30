@@ -13,6 +13,8 @@ import {
   deserializeState,
   generateSmartTray,
   getCompletedLines,
+  getDifficultyFactor,
+  getEffectiveShapeWeight,
   getShapeById,
   isGameOver,
   isTraySolvable,
@@ -304,6 +306,129 @@ test('theme index advances every LINES_PER_THEME lines cleared and wraps cleanly
   assert.equal(getThemeForLines(LINES_PER_THEME * 2 + 3).index, 2);
   assert.equal(getThemeForLines(LINES_PER_THEME * THEMES.length).index, 0);
   assert.equal(getThemeForLines(LINES_PER_THEME * (THEMES.length + 1)).theme.id, THEMES[1].id);
+});
+
+test('3-block diagonal pieces exist in SHAPES with exact coordinates', () => {
+  const dr = getShapeById('diag3_dr');
+  const dl = getShapeById('diag3_dl');
+  assert.ok(dr);
+  assert.ok(dl);
+  assert.equal(dr.cells.length, 3);
+  assert.equal(dl.cells.length, 3);
+  assert.deepEqual(dr.cells.map((c) => [...c]), [[0, 0], [1, 1], [2, 2]]);
+  assert.deepEqual(dl.cells.map((c) => [...c]), [[0, 2], [1, 1], [2, 0]]);
+});
+
+test('difficulty ramps monotonically from score 0 to 10000+ and shifts drawn pieces harder', () => {
+  assert.equal(getDifficultyFactor(0), 0);
+  assert.equal(getDifficultyFactor(5000), 0.5);
+  assert.equal(getDifficultyFactor(10000), 1);
+  assert.equal(getDifficultyFactor(25000), 1);
+
+  const easy = getShapeById('dom_h');
+  const medium = getShapeById('quad_h');
+  const hard = getShapeById('sq_3x3');
+  assert.ok(getEffectiveShapeWeight(easy, 1) < getEffectiveShapeWeight(easy, 0));
+  assert.ok(getEffectiveShapeWeight(medium, 1) >= getEffectiveShapeWeight(medium, 0));
+  assert.ok(getEffectiveShapeWeight(hard, 1) > getEffectiveShapeWeight(hard, 0));
+
+  const empty = createEmptyBoard();
+  const rngLow = seededRng(777);
+  const rngHigh = seededRng(777);
+  let lowHard = 0;
+  let highHard = 0;
+  let lowCells = 0;
+  let highCells = 0;
+  const draws = 120;
+  for (let i = 0; i < draws; i++) {
+    const lowTray = generateSmartTray(empty, rngLow, { preferClear: false, score: 0 });
+    const highTray = generateSmartTray(empty, rngHigh, { preferClear: false, score: 15000 });
+    for (const p of lowTray) {
+      if (p.shape.tier === 'hard') lowHard++;
+      lowCells += p.shape.cells.length;
+    }
+    for (const p of highTray) {
+      if (p.shape.tier === 'hard') highHard++;
+      highCells += p.shape.cells.length;
+    }
+  }
+  assert.ok(highHard > lowHard, `Expected more hard pieces at high score (${highHard} vs ${lowHard})`);
+  assert.ok(highCells > lowCells, `Expected more total cells at high score (${highCells} vs ${lowCells})`);
+});
+
+test('isTraySolvable with requireClear distinguishes clearing vs non-clearing trays', () => {
+  const board = createEmptyBoard();
+  for (let c = 0; c < 6; c++) board[0][c] = 1;
+  const clearingTray = [makePiece('dom_h', 1), makePiece('dom_v', 2), makePiece('sq_2x2', 3)];
+  assert.equal(isTraySolvable(board, clearingTray, { requireClear: true }), true);
+
+  // Fill (1,6) and (1,7) so vertical dominoes cannot touch row 0's remaining 2-cell gap (0,6)-(0,7),
+  // and 3 vertical dominoes (6 cells total) cannot complete any other row or column.
+  const targetBoard = createEmptyBoard();
+  for (let c = 0; c < 6; c++) targetBoard[0][c] = 1;
+  targetBoard[1][6] = 2;
+  targetBoard[1][7] = 2;
+  const vertOnlyTray = [makePiece('dom_v', 1), makePiece('dom_v', 2), makePiece('dom_v', 3)];
+  assert.equal(isTraySolvable(targetBoard, vertOnlyTray, { requireClear: false }), true);
+  assert.equal(isTraySolvable(targetBoard, vertOnlyTray, { requireClear: true }), false);
+});
+
+test('generateSmartTray keeps combos possible on mid-game boards and post-All-Clear empty boards (<20ms/deal)', () => {
+  const rng = seededRng(4242);
+
+  // Mid-game board (~40% filled)
+  const mid = createEmptyBoard();
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      if ((r + c) % 3 === 0 || (r === 4 && c < 5)) mid[r][c] = ((r + c) % 7) + 1;
+    }
+  }
+  const t0 = performance.now();
+  for (let i = 0; i < 25; i++) {
+    const tray = generateSmartTray(mid, rng, { preferClear: true, score: i * 500 });
+    assert.equal(tray.length, TRAY_SIZE);
+    assert.equal(isTraySolvable(mid, tray, { requireClear: true, nodeLimit: 240, branchCap: 12 }), true);
+  }
+  const avgMidMs = (performance.now() - t0) / 25;
+  assert.ok(avgMidMs < 20, `Expected <20ms/deal on mid board, got ${avgMidMs.toFixed(2)}ms`);
+
+  // Targeted 1-piece clear: only a 3-cell diagonal slot at (0,0),(1,1),(2,2) completes row 0? No, fill row 0 except (0,2), row 1 except (1,1), row 2 except (2,0) — wait that's 3 rows needing diag3_dl!
+  const diagBoard = createEmptyBoard();
+  for (let c = 0; c < BOARD_SIZE; c++) {
+    if (c !== 2) diagBoard[0][c] = 1;
+    if (c !== 1) diagBoard[1][c] = 1;
+    if (c !== 0) diagBoard[2][c] = 1;
+  }
+  // Fill row 3..7 with checkerboard holes to keep pieces tight? No need, just assert requireClear works!
+  const diagTray = generateSmartTray(diagBoard, rng, { preferClear: true, score: 3000 });
+  assert.equal(isTraySolvable(diagBoard, diagTray, { requireClear: true, nodeLimit: 240, branchCap: 12 }), true);
+
+  // Post-All-Clear: empty board with active combo -> deals a collaborative clear tray!
+  const allClearRow = createEmptyBoard();
+  for (let c = 0; c < 6; c++) allClearRow[0][c] = 1;
+  const acState = {
+    board: allClearRow,
+    tray: [makePiece('dom_h', 1), makePiece('dom_h', 2), makePiece('dom_h', 3)],
+    score: 2000,
+    bestScore: 2000,
+    combo: 2,
+    clearedInCurrentTray: false,
+    totalLinesCleared: 4,
+    gameOver: false,
+  };
+  // Place 2 pieces? Better: single last piece triggers All-Clear and deals a fresh tray while combo > 0
+  const lastPieceState = {
+    ...acState,
+    tray: [null, null, makePiece('dom_h', 3)],
+  };
+  const acRes = placePiece(lastPieceState, 2, 0, 6, rng);
+  assert.equal(acRes.isAllClear, true);
+  assert.equal(acRes.dealtNewTray, true);
+  assert.ok(acRes.combo > 0);
+  assert.equal(
+    isTraySolvable(acRes.state.board, acRes.state.tray, { requireClear: true, nodeLimit: 240, branchCap: 12 }),
+    true
+  );
 });
 
 test('generateSmartTray produces distinct colors, avoids 3 identical shapes, and stays solvable', () => {
