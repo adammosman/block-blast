@@ -1,10 +1,11 @@
-const CACHE_NAME = 'block-blast-v1';
+const CACHE_NAME = 'zacks-blocks-v2';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.json',
+  './js/themes.js',
   './js/engine.js',
   './js/audio.js',
   './js/app.js',
@@ -37,6 +38,8 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Network-first with cache fallback so updates roll out cleanly on GitHub Pages
+// while keeping full offline playability on the Pixel 10 Pro.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -45,23 +48,22 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request)
-        .then((response) => {
-          if (!response || response.status !== 200 || response.type !== 'basic') {
-            return response;
-          }
+    fetch(request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          return response;
-        })
-        .catch(() => {
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(request).then((cached) => {
+          if (cached) return cached;
           if (request.mode === 'navigate') {
             return caches.match('./index.html');
           }
           return undefined;
-        });
-    })
+        })
+      )
   );
 });

@@ -11,13 +11,12 @@ import {
   previewPlacementClears,
   serializeState,
 } from './engine.js';
+import { getThemeForLines } from './themes.js';
 import { createAudioAndHaptics } from './audio.js';
 
-const STORAGE_KEY = 'blockblast.state.v1';
-
-const BG_BOARD = '#171C28';
-const BG_CELL = '#1F2636';
-const CELL_STROKE = 'rgba(255, 255, 255, 0.035)';
+const STORAGE_KEY = 'zacksblocks.state.v1';
+const LEGACY_STORAGE_KEY = 'blockblast.state.v1';
+const BEST_STORAGE_KEY = 'zacksblocks.best.v1';
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -53,19 +52,58 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function loadSavedState() {
+function loadStoredBestScore() {
+  let best = 0;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return deserializeState(raw);
+    const rawBest = parseInt(localStorage.getItem(BEST_STORAGE_KEY) || '0', 10);
+    if (Number.isFinite(rawBest) && rawBest > best) best = rawBest;
   } catch {
-    return null;
+    // Ignore storage errors.
   }
+  for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (parsed && Number.isFinite(parsed.bestScore) && parsed.bestScore > best) {
+        best = Math.floor(parsed.bestScore);
+      }
+    } catch {
+      // Ignore corrupt payloads.
+    }
+  }
+  return best;
+}
+
+function saveBestScore(best) {
+  try {
+    localStorage.setItem(BEST_STORAGE_KEY, String(Math.max(0, Math.floor(best || 0))));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function loadSavedState(fallbackBest) {
+  for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = deserializeState(raw);
+      if (parsed) {
+        if (fallbackBest > parsed.bestScore) parsed.bestScore = fallbackBest;
+        return parsed;
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+  return null;
 }
 
 function saveState(state) {
   try {
     const raw = serializeState(state);
     if (raw) localStorage.setItem(STORAGE_KEY, raw);
+    saveBestScore(state.bestScore);
   } catch {
     // Ignore storage quota or private browsing errors.
   }
@@ -73,6 +111,7 @@ function saveState(state) {
 
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
+const metaThemeColor = document.getElementById('meta-theme-color');
 
 const elScore = document.getElementById('current-score');
 const elBest = document.getElementById('best-score');
@@ -80,15 +119,28 @@ const elComboPill = document.getElementById('combo-pill');
 const elComboLabel = document.getElementById('combo-label');
 const elComboDots = Array.from(elComboPill.querySelectorAll('.combo-dot'));
 
+const btnHome = document.getElementById('btn-home');
 const btnSound = document.getElementById('btn-sound');
 const btnHaptics = document.getElementById('btn-haptics');
 const btnRestart = document.getElementById('btn-restart');
+
+const themeToast = document.getElementById('theme-toast');
+const themeToastName = document.getElementById('theme-toast-name');
+
+const mainMenu = document.getElementById('main-menu');
+const menuBestScore = document.getElementById('menu-best-score');
+const menuThemeName = document.getElementById('menu-theme-name');
+const btnMenuContinue = document.getElementById('btn-menu-continue');
+const btnMenuPlay = document.getElementById('btn-menu-play');
+const btnMenuSound = document.getElementById('btn-menu-sound');
+const btnMenuHaptics = document.getElementById('btn-menu-haptics');
 
 const gameOverModal = document.getElementById('gameover-modal');
 const newBestBadge = document.getElementById('new-best-badge');
 const finalScoreEl = document.getElementById('final-score');
 const finalBestEl = document.getElementById('final-best');
 const btnPlayAgain = document.getElementById('btn-play-again');
+const btnGameOverMenu = document.getElementById('btn-gameover-menu');
 
 const restartModal = document.getElementById('restart-modal');
 const btnCancelRestart = document.getElementById('btn-cancel-restart');
@@ -96,13 +148,23 @@ const btnConfirmRestart = document.getElementById('btn-confirm-restart');
 
 const audio = createAudioAndHaptics();
 
-let state = loadSavedState() || createInitialState(0);
+const initialBest = loadStoredBestScore();
+let state = loadSavedState(initialBest) || createInitialState(initialBest);
 saveState(state);
+
+let { index: activeThemeIndex, theme: activeTheme } = getThemeForLines(state.totalLinesCleared);
 
 let displayedScore = state.score;
 let runHadNewBest = false;
 let lastFrameTime = performance.now();
 let scoreBumpTimer = 0;
+let comboPopTimer = 0;
+let themeToastTimer = 0;
+let lastComboShown = state.combo;
+
+// Subtle glowing frame pulses for combos and theme shifts
+let comboPulse = 0;
+let themePulse = 0;
 
 // Visual layout in CSS pixels
 let layout = {
@@ -138,9 +200,89 @@ let shakeTime = 0;
 let shakeDuration = 0;
 let shakeStrength = 0;
 
+function applyTheme(theme, announce = false) {
+  activeTheme = theme;
+  const root = document.documentElement.style;
+  root.setProperty('--bg', theme.bg);
+  root.setProperty('--bg-glow', theme.bgGlow);
+  root.setProperty('--bg-glow-2', theme.bgGlow2);
+  root.setProperty('--board-bg', theme.boardBg);
+  root.setProperty('--cell-empty', theme.cellEmpty);
+  root.setProperty('--text-primary', theme.textPrimary);
+  root.setProperty('--text-secondary', theme.textSecondary);
+  root.setProperty('--surface', theme.surface);
+  root.setProperty('--surface-solid', theme.surfaceSolid);
+  root.setProperty('--surface-border', theme.surfaceBorder);
+  root.setProperty('--pill-bg', theme.pillBg);
+  root.setProperty('--pill-border', theme.pillBorder);
+  root.setProperty('--accent', theme.accent);
+  root.setProperty('--accent-hover', theme.accentHover);
+  root.setProperty('--accent-shadow', theme.accentShadow);
+  root.setProperty('--combo-accent', theme.comboAccent);
+  root.setProperty('--combo-bg', theme.comboBg);
+  root.setProperty('--combo-text', theme.comboText);
+  root.setProperty('--gold', theme.gold);
+
+  for (let i = 0; i < theme.palette.length; i++) {
+    root.setProperty(`--emblem-${i + 1}`, theme.palette[i].hex);
+  }
+
+  if (metaThemeColor) {
+    metaThemeColor.setAttribute('content', theme.bg);
+  }
+  if (menuThemeName) {
+    menuThemeName.textContent = theme.name;
+  }
+
+  if (announce) {
+    themePulse = 1.0;
+    themeToastName.textContent = theme.name;
+    themeToast.classList.remove('hidden');
+    clearTimeout(themeToastTimer);
+    themeToastTimer = setTimeout(() => {
+      themeToast.classList.add('hidden');
+    }, 2600);
+  }
+}
+
 function updateToggleButtons() {
-  btnSound.setAttribute('aria-pressed', String(audio.soundEnabled));
-  btnHaptics.setAttribute('aria-pressed', String(audio.hapticsEnabled));
+  const s = String(audio.soundEnabled);
+  const h = String(audio.hapticsEnabled);
+  btnSound.setAttribute('aria-pressed', s);
+  btnHaptics.setAttribute('aria-pressed', h);
+  btnMenuSound.setAttribute('aria-pressed', s);
+  btnMenuHaptics.setAttribute('aria-pressed', h);
+}
+
+function updateMenuContent() {
+  menuBestScore.textContent = state.bestScore.toLocaleString();
+  menuThemeName.textContent = activeTheme.name;
+  const hasActiveRun = state.score > 0 && !state.gameOver;
+  if (hasActiveRun) {
+    btnMenuContinue.classList.remove('hidden');
+    btnMenuPlay.classList.remove('btn-primary');
+    btnMenuPlay.classList.add('btn-secondary');
+    btnMenuPlay.textContent = 'New Game';
+  } else {
+    btnMenuContinue.classList.add('hidden');
+    btnMenuPlay.classList.remove('btn-secondary');
+    btnMenuPlay.classList.add('btn-primary');
+    btnMenuPlay.textContent = 'Play';
+  }
+}
+
+function openMainMenu() {
+  cancelActiveDrag();
+  hideGameOver();
+  hideRestartConfirm();
+  updateMenuContent();
+  mainMenu.classList.remove('hidden');
+}
+
+function closeMainMenu() {
+  mainMenu.classList.add('hidden');
+  computeLayout();
+  startTrayEntrance();
 }
 
 function updateHud(immediateScore = false) {
@@ -149,22 +291,44 @@ function updateHud(immediateScore = false) {
     elScore.textContent = displayedScore.toLocaleString();
   }
   elBest.textContent = state.bestScore.toLocaleString();
+  menuBestScore.textContent = state.bestScore.toLocaleString();
 
-  if (state.combo >= 2 && !state.gameOver) {
+  if (state.combo >= 1 && !state.gameOver) {
     elComboPill.classList.remove('hidden');
-    elComboLabel.textContent = `×${state.combo}`;
+    const isCombo = state.combo >= 2;
+    elComboPill.classList.toggle('is-combo', isCombo);
+    elComboPill.classList.toggle('is-mega', state.combo >= 4);
+
+    if (state.combo === 1) {
+      elComboLabel.textContent = 'STREAK';
+    } else if (state.combo >= 4) {
+      elComboLabel.textContent = `MEGA ×${state.combo}`;
+    } else {
+      elComboLabel.textContent = `COMBO ×${state.combo}`;
+    }
+
     const remaining = clamp(COMBO_GRACE_MOVES - state.movesSinceClear, 0, COMBO_GRACE_MOVES);
     elComboDots.forEach((dot, idx) => {
       dot.classList.toggle('active', idx < remaining);
     });
+
+    if (state.combo > lastComboShown) {
+      elComboPill.classList.remove('pop');
+      void elComboPill.offsetWidth;
+      elComboPill.classList.add('pop');
+      clearTimeout(comboPopTimer);
+      comboPopTimer = setTimeout(() => elComboPill.classList.remove('pop'), 360);
+    }
   } else {
     elComboPill.classList.add('hidden');
+    elComboPill.classList.remove('is-combo', 'is-mega', 'pop');
   }
+
+  lastComboShown = state.combo;
 }
 
 function triggerScoreBump() {
   elScore.classList.remove('bump');
-  // Force reflow so rapid consecutive scores still animate cleanly.
   void elScore.offsetWidth;
   elScore.classList.add('bump');
   clearTimeout(scoreBumpTimer);
@@ -173,6 +337,7 @@ function triggerScoreBump() {
 
 function isModalOpen() {
   return (
+    !mainMenu.classList.contains('hidden') ||
     !gameOverModal.classList.contains('hidden') ||
     !restartModal.classList.contains('hidden')
   );
@@ -211,12 +376,21 @@ function restartGame() {
   settlePops.length = 0;
   floatTexts.length = 0;
   shakeTime = 0;
+  comboPulse = 0;
+  themePulse = 0;
   runHadNewBest = false;
+  lastComboShown = 0;
 
-  const best = state.bestScore;
+  const best = Math.max(state.bestScore, loadStoredBestScore());
   state = createInitialState(best);
   saveState(state);
+
+  const nextThemeInfo = getThemeForLines(state.totalLinesCleared);
+  activeThemeIndex = nextThemeInfo.index;
+  applyTheme(nextThemeInfo.theme, false);
+
   updateHud(true);
+  updateMenuContent();
   startTrayEntrance();
   audio.restart();
 }
@@ -224,7 +398,7 @@ function restartGame() {
 function computeLayout() {
   const rect = canvas.getBoundingClientRect();
   const width = Math.max(280, Math.round(rect.width));
-  const height = Math.max(380, Math.round(rect.height));
+  const height = Math.max(360, Math.round(rect.height));
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
 
   canvas.width = Math.round(width * dpr);
@@ -233,14 +407,14 @@ function computeLayout() {
 
   // Side margins >= 16px protect against Pixel edge-swipe back gesture collisions.
   const sideMargin = Math.max(16, Math.round(width * 0.04));
-  const topGap = clamp(Math.round(height * 0.025), 10, 28);
-  const midGap = clamp(Math.round(height * 0.035), 16, 36);
-  const bottomGap = clamp(Math.round(height * 0.02), 8, 22);
+  const topGap = clamp(Math.round(height * 0.02), 8, 22);
+  const midGap = clamp(Math.round(height * 0.032), 14, 32);
+  const bottomGap = clamp(Math.round(height * 0.018), 8, 20);
 
-  const desiredTrayHeight = clamp(Math.round(height * 0.25), 124, 186);
+  const desiredTrayHeight = clamp(Math.round(height * 0.25), 120, 182);
   const maxBoardW = width - sideMargin * 2;
   const maxBoardH = height - topGap - midGap - desiredTrayHeight - bottomGap;
-  const boardOuter = Math.max(220, Math.min(maxBoardW, maxBoardH));
+  const boardOuter = Math.max(216, Math.min(maxBoardW, maxBoardH));
 
   const boardPad = Math.max(7, Math.round(boardOuter * 0.022));
   const boardInner = boardOuter - boardPad * 2;
@@ -250,10 +424,10 @@ function computeLayout() {
 
   const boardX = (width - boardOuter) / 2;
   const leftover = height - boardOuter - desiredTrayHeight;
-  const boardY = Math.max(topGap, Math.round(leftover * 0.34));
+  const boardY = Math.max(topGap, Math.round(leftover * 0.30));
 
-  const trayY = boardY + boardOuter + Math.min(midGap, Math.max(14, Math.round(leftover * 0.36)));
-  const trayHeight = Math.max(112, Math.min(height - trayY - bottomGap, desiredTrayHeight + 18));
+  const trayY = boardY + boardOuter + Math.min(midGap, Math.max(12, Math.round(leftover * 0.34)));
+  const trayHeight = Math.max(110, Math.min(height - trayY - bottomGap, desiredTrayHeight + 18));
 
   const slotWidth = boardOuter / TRAY_SIZE;
   const trayGap = Math.max(2, Math.round(cellGap * 0.65));
@@ -302,36 +476,53 @@ function getBoardCellRect(row, col) {
   };
 }
 
-function drawBevelTile(x, y, size, color, options = {}) {
+function drawThemedTile(x, y, size, color, options = {}) {
   const {
     alpha = 1,
     scale = 1,
     dim = false,
-    radiusRatio = 0.22,
     glow = false,
     strokeColor = null,
+    style = activeTheme.style,
   } = options;
 
   const drawSize = size * scale;
   if (drawSize <= 0.5) return;
   const dx = x + (size - drawSize) / 2;
   const dy = y + (size - drawSize) / 2;
+
+  const radiusRatio =
+    style === 'bubble' ? 0.34 :
+    style === 'facet' ? 0.14 :
+    style === 'arcade' ? 0.12 :
+    style === 'glass' ? 0.26 :
+    0.22;
+
   const r = Math.max(2.5, drawSize * radiusRatio);
 
   ctx.save();
   ctx.globalAlpha = alpha;
 
   if (glow) {
-    ctx.shadowColor = hexToRgba(color.hex, 0.55);
-    ctx.shadowBlur = Math.max(8, drawSize * 0.35);
+    ctx.shadowColor = hexToRgba(color.hex, 0.62);
+    ctx.shadowBlur = Math.max(10, drawSize * 0.4);
   }
 
-  // Base rounded square with jewel gradient
+  // Base rounded tile fill
   roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
   const grad = ctx.createLinearGradient(dx, dy, dx + drawSize, dy + drawSize);
-  grad.addColorStop(0, color.light);
-  grad.addColorStop(0.45, color.hex);
-  grad.addColorStop(1, color.dark);
+  if (style === 'satin') {
+    grad.addColorStop(0, color.light);
+    grad.addColorStop(0.65, color.hex);
+    grad.addColorStop(1, color.dark);
+  } else if (style === 'arcade') {
+    grad.addColorStop(0, color.hex);
+    grad.addColorStop(1, color.dark);
+  } else {
+    grad.addColorStop(0, color.light);
+    grad.addColorStop(0.45, color.hex);
+    grad.addColorStop(1, color.dark);
+  }
   ctx.fillStyle = grad;
   ctx.fill();
 
@@ -339,36 +530,142 @@ function drawBevelTile(x, y, size, color, options = {}) {
     ctx.shadowBlur = 0;
   }
 
-  // Subtle recessed inner face for authentic beveled Block Blast feel
-  const inset = Math.max(1.5, drawSize * 0.11);
-  if (drawSize > 10) {
-    roundedRectPath(ctx, dx + inset, dy + inset, drawSize - inset * 2, drawSize - inset * 2, r * 0.65);
-    const innerGrad = ctx.createLinearGradient(dx, dy + inset, dx, dy + drawSize - inset);
-    innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-    innerGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.02)');
-    innerGrad.addColorStop(1, 'rgba(0, 0, 0, 0.14)');
-    ctx.fillStyle = innerGrad;
-    ctx.fill();
+  if (drawSize > 9) {
+    if (style === 'bevel') {
+      const inset = Math.max(1.5, drawSize * 0.11);
+      roundedRectPath(ctx, dx + inset, dy + inset, drawSize - inset * 2, drawSize - inset * 2, r * 0.65);
+      const innerGrad = ctx.createLinearGradient(dx, dy + inset, dx, dy + drawSize - inset);
+      innerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+      innerGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.02)');
+      innerGrad.addColorStop(1, 'rgba(0, 0, 0, 0.15)');
+      ctx.fillStyle = innerGrad;
+      ctx.fill();
 
-    // Glossy top-left sheen strip
-    ctx.beginPath();
-    const glossH = Math.max(1.5, drawSize * 0.11);
-    roundedRectPath(ctx, dx + inset * 1.15, dy + inset * 0.75, drawSize - inset * 2.3, glossH, glossH * 0.5);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.fill();
+      const glossH = Math.max(1.5, drawSize * 0.11);
+      roundedRectPath(ctx, dx + inset * 1.15, dy + inset * 0.72, drawSize - inset * 2.3, glossH, glossH * 0.5);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.fill();
+    } else if (style === 'glass') {
+      // Translucent diagonal crystal reflection + luminous rim
+      ctx.save();
+      roundedRectPath(ctx, dx + 1, dy + 1, drawSize - 2, drawSize - 2, r * 0.92);
+      ctx.clip();
+      const dome = ctx.createLinearGradient(dx, dy, dx, dy + drawSize * 0.56);
+      dome.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+      dome.addColorStop(1, 'rgba(255, 255, 255, 0.03)');
+      ctx.fillStyle = dome;
+      ctx.fillRect(dx, dy, drawSize, drawSize * 0.55);
+
+      ctx.beginPath();
+      ctx.moveTo(dx - drawSize * 0.1, dy + drawSize * 0.7);
+      ctx.lineTo(dx + drawSize * 0.7, dy - drawSize * 0.1);
+      ctx.lineTo(dx + drawSize * 0.95, dy - drawSize * 0.1);
+      ctx.lineTo(dx - drawSize * 0.1, dy + drawSize * 0.95);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fill();
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 1.2, dy + 1.2, drawSize - 2.4, drawSize - 2.4, r * 0.9);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (style === 'satin') {
+      // Smooth matte tile with subtle top lip highlight
+      const inset = Math.max(1.5, drawSize * 0.09);
+      const barH = Math.max(1.5, drawSize * 0.08);
+      roundedRectPath(ctx, dx + inset * 1.4, dy + inset, drawSize - inset * 2.8, barH, barH * 0.5);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.fill();
+
+      roundedRectPath(ctx, dx + 1, dy + 1, drawSize - 2, drawSize - 2, r * 0.94);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (style === 'bubble') {
+      // Glossy oval candy sheen dot in top-left + bottom inner bounce light
+      ctx.save();
+      ctx.translate(dx + drawSize * 0.31, dy + drawSize * 0.26);
+      ctx.rotate(-0.52);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, drawSize * 0.19, drawSize * 0.085, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(dx + drawSize * 0.72, dy + drawSize * 0.74, drawSize * 0.08, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.fill();
+    } else if (style === 'facet') {
+      // Crisp geometric gem facets
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+      const pad = drawSize * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx + drawSize, dy);
+      ctx.lineTo(dx + drawSize - pad, dy + pad);
+      ctx.lineTo(dx + pad, dy + pad);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx + pad, dy + pad);
+      ctx.lineTo(dx + pad, dy + drawSize - pad);
+      ctx.lineTo(dx, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(dx, dy + drawSize);
+      ctx.lineTo(dx + pad, dy + drawSize - pad);
+      ctx.lineTo(dx + drawSize - pad, dy + drawSize - pad);
+      ctx.lineTo(dx + drawSize, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fill();
+
+      roundedRectPath(ctx, dx + pad, dy + pad, drawSize - pad * 2, drawSize - pad * 2, Math.max(1.5, r * 0.4));
+      ctx.fillStyle = color.hex;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    } else if (style === 'arcade') {
+      // Punchy high-contrast arcade border + inner block frame
+      const inset = Math.max(2, drawSize * 0.16);
+      roundedRectPath(ctx, dx + inset, dy + inset, drawSize - inset * 2, drawSize - inset * 2, Math.max(2, r * 0.6));
+      ctx.fillStyle = color.light;
+      ctx.fill();
+
+      const core = inset + Math.max(1.5, drawSize * 0.08);
+      roundedRectPath(ctx, dx + core, dy + core, drawSize - core * 2, drawSize - core * 2, Math.max(1.5, r * 0.4));
+      ctx.fillStyle = color.hex;
+      ctx.fill();
+
+      roundedRectPath(ctx, dx + 0.75, dy + 0.75, drawSize - 1.5, drawSize - 1.5, r);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.24)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
   }
 
-  // Optional crisp rim highlight
   if (strokeColor) {
-    roundedRectPath(ctx, dx + 0.5, dy + 0.5, drawSize - 1, drawSize - 1, r);
+    roundedRectPath(ctx, dx + 0.75, dy + 0.75, drawSize - 1.5, drawSize - 1.5, r);
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
   }
 
   if (dim) {
     roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
-    ctx.fillStyle = 'rgba(14, 17, 24, 0.52)';
+    ctx.fillStyle = 'rgba(26, 36, 56, 0.42)';
     ctx.fill();
   }
 
@@ -384,21 +681,17 @@ function getPiecePixelMetrics(shape, cellSize, gap) {
 
 function drawPieceCentered(piece, cx, cy, cellSize, gap, options = {}) {
   const { shape, colorId } = piece;
-  const color = getColorById(colorId);
+  const color = getColorById(colorId, activeTheme.palette);
   const { step, width, height } = getPiecePixelMetrics(shape, cellSize, gap);
   const startX = cx - width / 2;
   const startY = cy - height / 2;
 
   for (let i = 0; i < shape.cells.length; i++) {
     const [dr, dc] = shape.cells[i];
-    drawBevelTile(startX + dc * step, startY + dr * step, cellSize, color, options);
+    drawThemedTile(startX + dc * step, startY + dr * step, cellSize, color, options);
   }
 }
 
-/**
- * Smart magnetic snapping for touch & mouse drag.
- * Checks exact rounded cell first, then immediate neighbors within 0.55 cell units.
- */
 function findSnapPlacement(piece, centerX, centerY) {
   const shape = piece.shape;
   const { step, width, height } = getPiecePixelMetrics(shape, layout.cellSize, layout.cellGap);
@@ -434,7 +727,6 @@ function findSnapPlacement(piece, centerX, centerY) {
 }
 
 function getTraySlotAtPoint(x, y) {
-  // Generous full-slot hitboxes covering the whole tray band.
   if (y < layout.trayY - 14) return null;
   for (const slot of layout.slots) {
     if (x >= slot.x - 4 && x <= slot.x + slot.w + 4 && y <= layout.height + 16) {
@@ -460,34 +752,35 @@ function spawnParticlesForCell(row, col, color, strength = 1) {
   const rect = getBoardCellRect(row, col);
   const cx = rect.x + rect.size / 2;
   const cy = rect.y + rect.size / 2;
-  const count = Math.round(4 + Math.random() * 2);
+  const count = Math.round((4 + Math.random() * 2) * Math.min(1.5, strength));
 
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const speed = (65 + Math.random() * 165) * strength;
-    const size = Math.max(4, rect.size * (0.14 + Math.random() * 0.16));
+    const speed = (70 + Math.random() * 175) * strength;
+    const size = Math.max(4, rect.size * (0.14 + Math.random() * 0.17));
     particles.push({
       x: cx + (Math.random() - 0.5) * rect.size * 0.5,
       y: cy + (Math.random() - 0.5) * rect.size * 0.5,
       vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 65 * strength,
+      vy: Math.sin(angle) * speed - 70 * strength,
       size,
       rotation: Math.random() * Math.PI,
       vRot: (Math.random() - 0.5) * 9,
       color: i % 3 === 0 ? color.light : color.hex,
       life: 0,
-      maxLife: 0.42 + Math.random() * 0.28,
+      maxLife: 0.44 + Math.random() * 0.3,
     });
   }
 }
 
-function spawnFloatingText(text, x, y, color, fontSize, maxLife = 0.9) {
+function spawnFloatingText(text, x, y, color, fontSize, maxLife = 0.92, stroke = 'rgba(20, 26, 40, 0.85)') {
   floatTexts.push({
     text,
-    x: clamp(x, layout.boardX + 48, layout.boardX + layout.boardOuter - 48),
-    y: clamp(y, layout.boardY + 28, layout.boardY + layout.boardOuter - 20),
+    x: clamp(x, layout.boardX + 66, layout.boardX + layout.boardOuter - 66),
+    y: clamp(y, layout.boardY + 32, layout.boardY + layout.boardOuter - 24),
     color,
     fontSize,
+    stroke,
     life: 0,
     maxLife,
   });
@@ -523,12 +816,21 @@ function commitPlacement(dragState, snap) {
   state = result.state;
   if (result.newBest) runHadNewBest = true;
   saveState(state);
+
+  // Rotate theme every LINES_PER_THEME lines cleared
+  const nextThemeInfo = getThemeForLines(state.totalLinesCleared);
+  const themeChanged = nextThemeInfo.index !== activeThemeIndex;
+  if (themeChanged) {
+    activeThemeIndex = nextThemeInfo.index;
+    applyTheme(nextThemeInfo.theme, true);
+  }
+
   updateHud(false);
+  updateMenuContent();
   triggerScoreBump();
 
   const now = performance.now();
 
-  // Placement settle pop animation on newly placed cells
   for (const [r, c] of result.placedCells) {
     settlePops.push({ row: r, col: c, start: now, duration: 190 });
   }
@@ -542,49 +844,61 @@ function commitPlacement(dragState, snap) {
       isAllClear: result.isAllClear,
     });
 
-    const clearedStrength = result.isAllClear ? 1.35 : Math.min(1.25, 0.9 + result.linesCleared * 0.12);
+    const isCombo = result.combo >= 2;
+    const clearedStrength = result.isAllClear
+      ? 1.45
+      : Math.min(1.5, 0.92 + result.linesCleared * 0.14 + (isCombo ? Math.min(0.4, result.combo * 0.08) : 0));
     const originCenter = computeCellsCentroid(result.placedCells);
+    const boardCenterX = layout.boardX + layout.boardOuter / 2;
+    const boardCenterY = layout.boardY + layout.boardOuter * 0.44;
 
-    // Cascade flash & burst radiating outward from the placed piece
     result.clearedCells.forEach((cell) => {
       const rect = getBoardCellRect(cell.row, cell.col);
       const dist = Math.hypot(rect.x + rect.size / 2 - originCenter.x, rect.y + rect.size / 2 - originCenter.y);
-      const delay = clamp(dist * 0.28, 0, 120);
-      const color = getColorById(cell.colorId);
+      const delay = clamp(dist * 0.25, 0, 110);
+      const color = getColorById(cell.colorId, activeTheme.palette);
       clearFlashes.push({
         row: cell.row,
         col: cell.col,
         color,
         start: now + delay,
-        duration: 210,
+        duration: 220,
         spawned: false,
         strength: clearedStrength,
       });
     });
 
-    if (result.isAllClear) {
-      triggerShake(6.5, 0.34);
-    } else if (result.linesCleared >= 2) {
-      triggerShake(Math.min(5, 2.4 + result.linesCleared * 0.8), 0.24);
+    if (isCombo) {
+      comboPulse = Math.min(1.4, 0.9 + result.combo * 0.1);
     }
 
-    const textY = originCenter.y - layout.cellSize * 0.4;
-    const clearColor = getColorById(result.colorId).light;
-    spawnFloatingText(`+${result.pointsEarned}`, originCenter.x, textY, '#FFFFFF', 26, 0.88);
+    if (result.isAllClear) {
+      triggerShake(7.0, 0.36);
+    } else if (result.linesCleared >= 2 || result.combo >= 2) {
+      triggerShake(Math.min(6.2, 2.5 + result.linesCleared * 0.8 + result.combo * 0.45), 0.26);
+    }
+
+    const textY = originCenter.y - layout.cellSize * 0.35;
+    const clearColor = getColorById(result.colorId, activeTheme.palette).light;
+    spawnFloatingText(`+${result.pointsEarned}`, originCenter.x, textY, '#FFFFFF', isCombo ? 30 : 26, 0.98);
 
     if (result.isAllClear) {
-      spawnFloatingText('ALL CLEAR!', layout.boardX + layout.boardOuter / 2, layout.boardY + layout.boardOuter * 0.44, '#F5C443', 28, 1.35);
+      spawnFloatingText('ALL CLEAR!', boardCenterX, boardCenterY, '#FFD84D', 32, 1.4);
     } else if (result.linesCleared >= 4) {
-      spawnFloatingText('QUAD!', originCenter.x, textY - 30, '#F5C443', 22, 1.1);
+      spawnFloatingText('QUAD!', originCenter.x, textY - 34, '#FFD84D', 24, 1.15);
     } else if (result.linesCleared === 3) {
-      spawnFloatingText('TRIPLE!', originCenter.x, textY - 30, '#F5C443', 21, 1.05);
+      spawnFloatingText('TRIPLE!', originCenter.x, textY - 34, '#FFD84D', 23, 1.1);
     } else if (result.linesCleared === 2) {
-      spawnFloatingText('DOUBLE', originCenter.x, textY - 28, clearColor, 19, 0.98);
+      spawnFloatingText('DOUBLE!', originCenter.x, textY - 32, clearColor, 21, 1.02);
     }
 
-    if (result.combo >= 2 && !result.isAllClear) {
-      const offsetY = result.linesCleared >= 2 ? 54 : 30;
-      spawnFloatingText(`COMBO ×${result.combo}`, originCenter.x, textY - offsetY, '#F5C443', 18, 1.05);
+    if (isCombo) {
+      const comboBanner =
+        result.combo >= 5 ? `UNSTOPPABLE ×${result.combo}!` :
+        result.combo >= 4 ? `MEGA COMBO ×${result.combo}!` :
+        `COMBO ×${result.combo}!`;
+      const bannerSize = result.combo >= 4 ? 32 : 29;
+      spawnFloatingText(comboBanner, boardCenterX, boardCenterY - (result.isAllClear ? 38 : 0), '#FFE159', bannerSize, 1.25);
     }
   }
 
@@ -598,7 +912,7 @@ function commitPlacement(dragState, snap) {
         audio.gameOver();
         showGameOver();
       }
-    }, result.linesCleared > 0 ? 480 : 320);
+    }, result.linesCleared > 0 ? 500 : 320);
   }
 
   return true;
@@ -640,7 +954,6 @@ function handlePointerDown(event) {
     // Ignore pointer capture errors on synthetic events.
   }
 
-  // Cancel any in-flight return animation for this slot.
   if (returnAnim && returnAnim.trayIndex === slot.index) {
     returnAnim = null;
   }
@@ -732,14 +1045,37 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelActiveDrag();
 });
 
-btnSound.addEventListener('click', () => {
+function handleToggleSound() {
   audio.toggleSound();
   updateToggleButtons();
-});
+}
 
-btnHaptics.addEventListener('click', () => {
+function handleToggleHaptics() {
   audio.toggleHaptics();
   updateToggleButtons();
+}
+
+btnSound.addEventListener('click', handleToggleSound);
+btnMenuSound.addEventListener('click', handleToggleSound);
+btnHaptics.addEventListener('click', handleToggleHaptics);
+btnMenuHaptics.addEventListener('click', handleToggleHaptics);
+
+btnHome.addEventListener('click', () => {
+  audio.unlock();
+  openMainMenu();
+});
+
+btnMenuContinue.addEventListener('click', () => {
+  audio.unlock();
+  closeMainMenu();
+});
+
+btnMenuPlay.addEventListener('click', () => {
+  audio.unlock();
+  if (state.score > 0 && !state.gameOver) {
+    restartGame();
+  }
+  closeMainMenu();
 });
 
 btnRestart.addEventListener('click', () => {
@@ -754,6 +1090,7 @@ btnRestart.addEventListener('click', () => {
 btnCancelRestart.addEventListener('click', hideRestartConfirm);
 btnConfirmRestart.addEventListener('click', restartGame);
 btnPlayAgain.addEventListener('click', restartGame);
+btnGameOverMenu.addEventListener('click', openMainMenu);
 
 restartModal.addEventListener('click', (e) => {
   if (e.target === restartModal) hideRestartConfirm();
@@ -779,6 +1116,10 @@ function render(now) {
     displayedScore = state.score;
     elScore.textContent = displayedScore.toLocaleString();
   }
+
+  // Decay board frame pulses
+  if (comboPulse > 0) comboPulse = Math.max(0, comboPulse - dt * 1.9);
+  if (themePulse > 0) themePulse = Math.max(0, themePulse - dt * 1.2);
 
   // Spring scale dragged piece from tray size to full board size
   if (drag) {
@@ -807,14 +1148,44 @@ function render(now) {
   ctx.save();
   ctx.translate(shakeX, shakeY);
 
-  // Draw board frame
-  const frameRadius = Math.max(14, Math.round(layout.boardOuter * 0.045));
+  // Draw board frame with crisp elevation shadow on lighter outside grid
+  const frameRadius = Math.max(14, Math.round(layout.boardOuter * 0.048));
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 25, 45, 0.24)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 10;
   roundedRectPath(ctx, layout.boardX, layout.boardY, layout.boardOuter, layout.boardOuter, frameRadius);
-  ctx.fillStyle = BG_BOARD;
+  ctx.fillStyle = activeTheme.boardBg;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
-  ctx.lineWidth = 1;
+  ctx.restore();
+
+  // Board border + animated combo/theme glow ring
+  roundedRectPath(ctx, layout.boardX, layout.boardY, layout.boardOuter, layout.boardOuter, frameRadius);
+  ctx.strokeStyle = activeTheme.boardStroke;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
+
+  if (comboPulse > 0.01) {
+    ctx.save();
+    const glowAlpha = Math.min(0.95, comboPulse * 0.85);
+    ctx.shadowColor = hexToRgba(activeTheme.comboAccent, glowAlpha);
+    ctx.shadowBlur = 24 * comboPulse;
+    roundedRectPath(ctx, layout.boardX - 1.5, layout.boardY - 1.5, layout.boardOuter + 3, layout.boardOuter + 3, frameRadius + 1.5);
+    ctx.strokeStyle = hexToRgba('#FFD147', glowAlpha);
+    ctx.lineWidth = 2.5 + comboPulse * 2;
+    ctx.stroke();
+    ctx.restore();
+  } else if (themePulse > 0.01) {
+    ctx.save();
+    const glowAlpha = Math.min(0.85, themePulse * 0.8);
+    ctx.shadowColor = hexToRgba(activeTheme.accent, glowAlpha);
+    ctx.shadowBlur = 22 * themePulse;
+    roundedRectPath(ctx, layout.boardX - 1.5, layout.boardY - 1.5, layout.boardOuter + 3, layout.boardOuter + 3, frameRadius + 1.5);
+    ctx.strokeStyle = hexToRgba(activeTheme.accent, glowAlpha);
+    ctx.lineWidth = 2 + themePulse * 2;
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Compute prospective clear sets when hovering over a valid placement
   const previewRows = new Set();
@@ -825,17 +1196,16 @@ function render(now) {
     drag.clearPreview &&
     (drag.clearPreview.rows.length > 0 || drag.clearPreview.cols.length > 0)
   );
-  const dragColor = drag ? getColorById(drag.piece.colorId) : null;
+  const dragColor = drag ? getColorById(drag.piece.colorId, activeTheme.palette) : null;
 
   if (previewActive) {
     for (const r of drag.clearPreview.rows) previewRows.add(r);
     for (const c of drag.clearPreview.cols) previewCols.add(c);
   }
 
-  // Softly highlight full rows/columns about to clear
   if (previewActive) {
     ctx.save();
-    ctx.fillStyle = hexToRgba(dragColor.hex, 0.14);
+    ctx.fillStyle = hexToRgba(dragColor.hex, 0.22);
     for (const r of previewRows) {
       const y = layout.boardY + layout.boardPad + r * layout.step - 1;
       roundedRectPath(
@@ -884,9 +1254,9 @@ function render(now) {
     for (let c = 0; c < BOARD_SIZE; c++) {
       const rect = getBoardCellRect(r, c);
       roundedRectPath(ctx, rect.x, rect.y, rect.size, rect.size, emptyRadius);
-      ctx.fillStyle = BG_CELL;
+      ctx.fillStyle = activeTheme.cellEmpty;
       ctx.fill();
-      ctx.strokeStyle = CELL_STROKE;
+      ctx.strokeStyle = activeTheme.cellStroke;
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -895,15 +1265,15 @@ function render(now) {
         const key = r * BOARD_SIZE + c;
         const scale = popMap.get(key) || 1;
         const inClearLine = previewActive && (previewRows.has(r) || previewCols.has(c));
-        drawBevelTile(rect.x, rect.y, rect.size, getColorById(colorId), {
+        drawThemedTile(rect.x, rect.y, rect.size, getColorById(colorId, activeTheme.palette), {
           scale,
           glow: inClearLine,
-          strokeColor: inClearLine ? hexToRgba(dragColor.light, 0.55 + 0.35 * pulse) : null,
+          strokeColor: inClearLine ? hexToRgba(dragColor.light, 0.6 + 0.35 * pulse) : null,
         });
         if (inClearLine) {
           ctx.save();
           roundedRectPath(ctx, rect.x, rect.y, rect.size, rect.size, rect.size * 0.22);
-          ctx.fillStyle = hexToRgba(dragColor.light, 0.18 + 0.16 * pulse);
+          ctx.fillStyle = hexToRgba(dragColor.light, 0.2 + 0.16 * pulse);
           ctx.fill();
           ctx.restore();
         }
@@ -916,10 +1286,10 @@ function render(now) {
     const { row, col } = drag.snap;
     for (const [dr, dc] of drag.piece.shape.cells) {
       const rect = getBoardCellRect(row + dr, col + dc);
-      drawBevelTile(rect.x, rect.y, rect.size, dragColor, {
-        alpha: previewActive ? 0.55 : 0.36,
+      drawThemedTile(rect.x, rect.y, rect.size, dragColor, {
+        alpha: previewActive ? 0.62 : 0.42,
         glow: previewActive,
-        strokeColor: hexToRgba(dragColor.light, previewActive ? 0.9 : 0.45),
+        strokeColor: hexToRgba(dragColor.light, previewActive ? 0.92 : 0.52),
       });
     }
   }
@@ -929,10 +1299,10 @@ function render(now) {
     const f = clearFlashes[i];
     if (now < f.start) {
       const rect = getBoardCellRect(f.row, f.col);
-      drawBevelTile(rect.x, rect.y, rect.size, f.color, {
-        scale: 1.04,
+      drawThemedTile(rect.x, rect.y, rect.size, f.color, {
+        scale: 1.05,
         glow: true,
-        strokeColor: 'rgba(255, 255, 255, 0.6)',
+        strokeColor: 'rgba(255, 255, 255, 0.72)',
       });
       continue;
     }
@@ -946,15 +1316,15 @@ function render(now) {
       continue;
     }
     const rect = getBoardCellRect(f.row, f.col);
-    const scale = t < 0.22 ? 1 + t * 0.5 : Math.max(0, 1.11 * (1 - easeOutCubic((t - 0.22) / 0.78)));
-    drawBevelTile(rect.x, rect.y, rect.size, f.color, {
+    const scale = t < 0.22 ? 1 + t * 0.52 : Math.max(0, 1.11 * (1 - easeOutCubic((t - 0.22) / 0.78)));
+    drawThemedTile(rect.x, rect.y, rect.size, f.color, {
       scale,
       alpha: 1 - t * 0.85,
       glow: true,
     });
     if (t < 0.35) {
       ctx.save();
-      ctx.globalAlpha = (1 - t / 0.35) * 0.6;
+      ctx.globalAlpha = (1 - t / 0.35) * 0.65;
       roundedRectPath(ctx, rect.x, rect.y, rect.size, rect.size, rect.size * 0.22);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
@@ -990,6 +1360,22 @@ function render(now) {
 
   ctx.restore(); // end shake transform
 
+  // Draw subtle soft tray well backdrop on lighter outer background
+  const trayPlatePad = 8;
+  roundedRectPath(
+    ctx,
+    layout.boardX,
+    layout.trayY - trayPlatePad * 0.2,
+    layout.boardOuter,
+    layout.trayHeight + trayPlatePad * 0.4,
+    22
+  );
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(26, 36, 56, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
   // Draw 3 tray pieces
   for (let i = 0; i < TRAY_SIZE; i++) {
     const piece = state.tray[i];
@@ -1011,7 +1397,7 @@ function render(now) {
 
     const playable = hasAnyPlacement(state.board, piece.shape);
     drawPieceCentered(piece, slot.cx, slot.cy, layout.trayCellSize * enterScale, layout.trayGap * enterScale, {
-      alpha: enterAlpha * (playable ? 1 : 0.42),
+      alpha: enterAlpha * (playable ? 1 : 0.45),
       dim: !playable,
     });
   }
@@ -1027,7 +1413,7 @@ function render(now) {
     const playable = hasAnyPlacement(state.board, returnAnim.piece.shape);
 
     drawPieceCentered(returnAnim.piece, rx, ry, rSize, rGap, {
-      alpha: playable ? 1 : 0.42,
+      alpha: playable ? 1 : 0.45,
       dim: !playable,
     });
 
@@ -1043,20 +1429,20 @@ function render(now) {
       continue;
     }
     const t = ft.life / ft.maxLife;
-    const y = ft.y - easeOutCubic(t) * 44;
-    const scale = t < 0.14 ? 0.72 + (t / 0.14) * 0.34 : 1.06 - Math.min(0.06, (t - 0.14) * 0.3);
+    const y = ft.y - easeOutCubic(t) * 48;
+    const scale = t < 0.14 ? 0.66 + (t / 0.14) * 0.42 : 1.08 - Math.min(0.08, (t - 0.14) * 0.3);
     const alpha = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
 
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
     ctx.translate(ft.x, y);
     ctx.scale(scale, scale);
-    ctx.font = `800 ${ft.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    ctx.font = `900 ${ft.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(14, 17, 24, 0.78)';
+    ctx.strokeStyle = ft.stroke;
     ctx.strokeText(ft.text, 0, 0);
     ctx.fillStyle = ft.color;
     ctx.fillText(ft.text, 0, 0);
@@ -1066,9 +1452,9 @@ function render(now) {
   // Draw actively dragged piece on top of everything
   if (drag) {
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
-    ctx.shadowBlur = 20;
-    ctx.shadowOffsetY = 10;
+    ctx.shadowColor = 'rgba(15, 25, 45, 0.34)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 9;
     drawPieceCentered(drag.piece, drag.x, drag.y, drag.currentCellSize, drag.currentGap, {
       alpha: 0.98,
     });
@@ -1079,14 +1465,12 @@ function render(now) {
 }
 
 // Initial boot
+applyTheme(activeTheme, false);
 updateToggleButtons();
 computeLayout();
 updateHud(true);
-startTrayEntrance();
-
-if (state.gameOver) {
-  showGameOver();
-}
+updateMenuContent();
+openMainMenu();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

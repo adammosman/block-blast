@@ -1,4 +1,4 @@
-"""Generate crisp, anti-aliased PNG app icons for Block Blast using only stdlib."""
+"""Generate crisp, anti-aliased PNG app icons for Zack's Blocks using only stdlib."""
 
 import math
 import os
@@ -46,7 +46,7 @@ def write_png(path, width, height, rgb_bytes):
     raw_rows = bytearray()
     stride = width * 3
     for y in range(height):
-        raw_rows.append(0)  # filter type 0
+        raw_rows.append(0)
         raw_rows.extend(rgb_bytes[y * stride : (y + 1) * stride])
 
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
@@ -61,37 +61,31 @@ def make_tile_colors(base_hex, light_hex, dark_hex):
 
 
 def render_icon(size, maskable=False):
-    bg_outer = hex_to_rgb("#0E1118")
-    bg_panel = hex_to_rgb("#171C28")
-    bg_glow = hex_to_rgb("#26356A")
-    empty_cell = hex_to_rgb("#1F2636")
-    border_col = hex_to_rgb("#2C354A")
+    # Sky Studio lighter outside backdrop framing the darker rounded board well
+    bg_outer = hex_to_rgb("#DCE6F5")
+    bg_glow = hex_to_rgb("#F4F8FF")
+    bg_panel = hex_to_rgb("#2B354B")
+    empty_cell = hex_to_rgb("#37435E")
+    border_col = hex_to_rgb("#485778")
 
-    # 3x3 mosaic of vibrant beveled jewel blocks + 2 dark empty cells for classic puzzle feel
     coral = make_tile_colors("#F25C66", "#FF8A92", "#C43B45")
     gold = make_tile_colors("#F5C443", "#FFDE7D", "#C8981D")
     emerald = make_tile_colors("#38C976", "#6FE3A0", "#1F9A55")
     sky = make_tile_colors("#35B5F5", "#7CD3FF", "#1C89C4")
     amethyst = make_tile_colors("#A96BFF", "#CB9EFF", "#7E41D6")
 
-    # 3x3 grid layout (None = empty board cell)
     mosaic = [
-        [coral, coral, None],
-        [coral, sky, sky],
+        [coral, coral, amethyst],
+        [None, sky, sky],
         [emerald, emerald, gold],
     ]
-    # Add a subtle corner accent swap on row 0 col 2 for balanced color harmony
-    mosaic[0][2] = amethyst
-    mosaic[1][0] = None
 
-    # Normalized layout in [0, 1] x [0, 1]
     if maskable:
-        # Keep key foreground comfortably inside Android's inner ~62% safe circle
         panel_size = 0.56
         grid_size = 0.48
     else:
-        panel_size = 0.80
-        grid_size = 0.68
+        panel_size = 0.78
+        grid_size = 0.66
 
     panel_hw = panel_size / 2
     panel_r = panel_size * 0.17
@@ -100,7 +94,6 @@ def render_icon(size, maskable=False):
     grid_origin = 0.5 - grid_size / 2.0
     cell_r = cell * 0.22
 
-    # 2x2 supersampling per pixel for silky smooth rounded corners
     samples = 2
     aa_width = 1.15 / size
 
@@ -117,21 +110,23 @@ def render_icon(size, maskable=False):
                     px = (x + (sx + 0.5) / samples) / size
                     py = (y + (sy + 0.5) / samples) / size
 
-                    # Subtle radial lighting on background
-                    dist_c = math.hypot(px - 0.5, py - 0.36)
-                    glow_t = clamp(1.0 - dist_c * 1.45)
-                    col = blend(bg_outer, bg_glow, glow_t * glow_t * 0.38)
+                    dist_c = math.hypot(px - 0.5, py - 0.30)
+                    glow_t = clamp(1.0 - dist_c * 1.2)
+                    col = blend(bg_outer, bg_glow, glow_t * glow_t * 0.7)
 
-                    # Rounded board frame panel
+                    # Soft drop shadow under board panel
+                    d_sh = sdf_round_rect(px, py - 0.025, 0.5, 0.5, panel_hw, panel_hw, panel_r)
+                    if d_sh < 0.08:
+                        sh_a = clamp((0.08 - d_sh) / 0.08)
+                        col = blend(col, (18, 28, 48), sh_a * sh_a * 0.22)
+
                     dp = sdf_round_rect(px, py, 0.5, 0.5, panel_hw, panel_hw, panel_r)
                     panel_a = clamp(0.5 - dp / aa_width)
                     if panel_a > 0.0:
-                        # Subtle border rim
-                        rim = clamp(1.0 - abs(dp + 0.002) / (0.006))
-                        p_col = blend(bg_panel, border_col, rim * 0.7)
+                        rim = clamp(1.0 - abs(dp + 0.002) / 0.007)
+                        p_col = blend(bg_panel, border_col, rim * 0.8)
                         col = blend(col, p_col, panel_a)
 
-                    # Draw 3x3 mosaic cells
                     for gr in range(3):
                         for gc in range(3):
                             cx = grid_origin + gc * (cell + gap) + cell / 2.0
@@ -146,7 +141,6 @@ def render_icon(size, maskable=False):
                                 col = blend(col, empty_cell, ca)
                             else:
                                 base_c, light_c, dark_c = tile
-                                # Local tile coordinates in [0, 1]
                                 lx = clamp((px - (cx - cell / 2.0)) / cell)
                                 ly = clamp((py - (cy - cell / 2.0)) / cell)
                                 diag = clamp((lx + ly) * 0.5)
@@ -155,7 +149,6 @@ def render_icon(size, maskable=False):
                                 else:
                                     t_col = blend(base_c, dark_c, (diag - 0.45) / 0.55)
 
-                                # Recessed inner face bevel
                                 inner_d = sdf_round_rect(
                                     px, py, cx, cy, cell * 0.39, cell * 0.39, cell_r * 0.65
                                 )
@@ -165,7 +158,6 @@ def render_icon(size, maskable=False):
                                     target = (255, 255, 255) if sheen >= 0 else (0, 0, 0)
                                     t_col = blend(t_col, target, abs(sheen) * inner_a)
 
-                                # Crisp top gloss highlight bar
                                 gx = cx
                                 gy = cy - cell * 0.31
                                 gd = sdf_round_rect(px, py, gx, gy, cell * 0.28, cell * 0.048, cell * 0.048)

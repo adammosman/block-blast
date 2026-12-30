@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0E1118" />
-  <meta name="color-scheme" content="dark" />
+  <meta id="meta-theme-color" name="theme-color" content="#DCE6F5" />
+  <meta name="color-scheme" content="light" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Block Blast" />
-  <meta name="description" content="Clean, ad-free Classic Endless Block Blast puzzle game that works offline." />
-  <title>Block Blast</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Zack's Blocks" />
+  <meta name="description" content="Clean, ad-free endless block puzzle game that works offline." />
+  <title>Zack's Blocks</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -20,20 +20,18 @@
   <div class="app-shell">
     <header class="hud" aria-label="Game status and controls">
       <div class="hud-left">
+        <button id="btn-home" class="icon-btn" type="button" aria-label="Main menu" title="Main menu">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5L12 3l9 7.5" />
+            <path d="M5.5 9.5V20h13V9.5" />
+          </svg>
+        </button>
         <div class="best-badge" aria-label="Best score">
           <svg class="crown-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 17L2.5 8.5L7.6 12L12 5.5L16.4 12L21.5 8.5L20 17H4Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
             <rect x="4" y="18.5" width="16" height="2" rx="1" fill="currentColor" />
           </svg>
           <span id="best-score" class="best-value">0</span>
-        </div>
-        <div id="combo-pill" class="combo-pill hidden" aria-live="polite">
-          <span id="combo-label" class="combo-label">×2</span>
-          <span class="combo-dots" aria-hidden="true">
-            <span class="combo-dot"></span>
-            <span class="combo-dot"></span>
-            <span class="combo-dot"></span>
-          </span>
         </div>
       </div>
 
@@ -76,11 +74,93 @@
       </div>
     </header>
 
+    <div class="combo-banner-slot" aria-live="polite">
+      <div id="combo-pill" class="combo-pill hidden">
+        <span id="combo-label" class="combo-label">COMBO ×2</span>
+        <span class="combo-dots" aria-hidden="true">
+          <span class="combo-dot"></span>
+          <span class="combo-dot"></span>
+          <span class="combo-dot"></span>
+        </span>
+      </div>
+    </div>
+
     <main class="playfield">
-      <canvas id="game-canvas" aria-label="Block Blast game board"></canvas>
+      <div id="theme-toast" class="theme-toast hidden" role="status" aria-live="polite">
+        <span class="theme-toast-kicker">New Theme</span>
+        <span id="theme-toast-name" class="theme-toast-name">Sky Studio</span>
+      </div>
+      <canvas id="game-canvas" aria-label="Zack's Blocks game board"></canvas>
     </main>
   </div>
 
+  <!-- Main Menu -->
+  <div id="main-menu" class="menu-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <div class="menu-card">
+      <div class="menu-emblem" aria-hidden="true">
+        <span class="emblem-cell c1"></span>
+        <span class="emblem-cell c2"></span>
+        <span class="emblem-cell c3"></span>
+        <span class="emblem-cell empty"></span>
+        <span class="emblem-cell c4"></span>
+        <span class="emblem-cell c5"></span>
+        <span class="emblem-cell c6"></span>
+        <span class="emblem-cell c7"></span>
+        <span class="emblem-cell c2"></span>
+      </div>
+
+      <h1 id="menu-title" class="menu-title">Zack's Blocks</h1>
+
+      <div class="menu-meta">
+        <div class="menu-best-pill">
+          <svg class="crown-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 17L2.5 8.5L7.6 12L12 5.5L16.4 12L21.5 8.5L20 17H4Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+            <rect x="4" y="18.5" width="16" height="2" rx="1" fill="currentColor" />
+          </svg>
+          <span>Best <strong id="menu-best-score">0</strong></span>
+        </div>
+        <div class="menu-theme-pill">
+          <span id="menu-theme-swatch" class="menu-theme-swatch" aria-hidden="true"></span>
+          <span id="menu-theme-name">Sky Studio</span>
+        </div>
+      </div>
+
+      <div class="menu-actions">
+        <button id="btn-menu-continue" class="btn-primary hidden" type="button">Continue</button>
+        <button id="btn-menu-play" class="btn-primary" type="button">Play</button>
+      </div>
+
+      <div class="menu-toggles">
+        <button id="btn-menu-sound" class="menu-toggle-btn" type="button" aria-pressed="true">
+          <svg class="icon icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+          <svg class="icon icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" />
+            <path d="M22 9l-6 6" />
+            <path d="M16 9l6 6" />
+          </svg>
+          <span>Sound</span>
+        </button>
+
+        <button id="btn-menu-haptics" class="menu-toggle-btn" type="button" aria-pressed="true">
+          <svg class="icon icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="7" y="4" width="10" height="16" rx="2" />
+            <path d="M3.5 9.5a6.5 6.5 0 0 0 0 5" />
+            <path d="M20.5 9.5a6.5 6.5 0 0 1 0 5" />
+          </svg>
+          <svg class="icon icon-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="7" y="4" width="10" height="16" rx="2" />
+            <path d="M3 3l18 18" />
+          </svg>
+          <span>Haptics</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
   <div id="gameover-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
     <div class="modal-card">
       <div id="new-best-badge" class="new-best-badge hidden">New Best</div>
@@ -96,10 +176,14 @@
           <span id="final-best" class="modal-score-value modal-score-best">0</span>
         </div>
       </div>
-      <button id="btn-play-again" class="btn-primary" type="button">Play Again</button>
+      <div class="modal-actions modal-actions-stack">
+        <button id="btn-play-again" class="btn-primary" type="button">Play Again</button>
+        <button id="btn-gameover-menu" class="btn-secondary" type="button">Main Menu</button>
+      </div>
     </div>
   </div>
 
+  <!-- Restart Confirmation Modal -->
   <div id="restart-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="restart-title">
     <div class="modal-card modal-card-compact">
       <h2 id="restart-title" class="modal-title">Restart Game?</h2>

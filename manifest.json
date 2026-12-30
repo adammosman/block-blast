@@ -1,13 +1,13 @@
 {
-  "name": "Block Blast",
-  "short_name": "Block Blast",
-  "description": "Clean, ad-free Classic Endless Block Blast puzzle game that works offline.",
+  "name": "Zack's Blocks",
+  "short_name": "Zack's Blocks",
+  "description": "Clean, ad-free endless block puzzle game that works offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0E1118",
-  "theme_color": "#0E1118",
+  "background_color": "#DCE6F5",
+  "theme_color": "#DCE6F5",
   "categories": ["games", "puzzle"],
   "icons": [
     {

@@ -1,13 +1,15 @@
-# Block Blast (Ad-Free PWA)
+# Zack's Blocks (Ad-Free PWA)
 
-A clean, distraction-free, Classic Endless Block Blast puzzle game built as an offline-first Progressive Web App for the Pixel 10 Pro. Zero ads, zero trackers, zero external asset dependencies.
+A clean, distraction-free, endless block puzzle game built as an offline-first Progressive Web App for the Pixel 10 Pro. Zero ads, zero trackers, zero external asset dependencies.
 
 ## Features
 
-- **Classic Endless 8×8 gameplay** with simultaneous row/column clears, combo streaks (3-move grace period), All-Clear bonus (`+300`), and smart solvable 3-piece tray dealing.
-- **Pixel-tuned touch controls**: generous tray hitboxes, upward thumb-lift offset on touch, magnetic placement snapping, live line-clear preview highlighting, and edge-safe side margins so Android back-gestures don't interrupt drags.
-- **Synthesized sound & haptics**: Web Audio API chimes scaling with combo streaks + Pixel-crisp `navigator.vibrate()` patterns, both toggleable independently.
-- **Auto-save & offline play**: current game, best score, and sound/haptics preferences persist in `localStorage`; Service Worker caches the entire app for offline play.
+- **Main Menu**: Opens directly to the **Zack's Blocks** menu with Best Score, current theme preview, **Continue / New Game** (or **Play**), and quick Sound & Haptics toggles.
+- **Lighter Outside Grid & Rotating Themes**: 6 cohesive themes (**Sky Studio**, **Mint Breeze**, **Warm Sand**, **Lavender Mist**, **Rose Quartz**, and **Solar Mist**). Every 8 lines cleared rotates the entire app's outside grid color, board frame, HUD colors, 7-color block palette, and block rendering style (`bevel`, `glass`, `satin`, `bubble`, `facet`, and `arcade`).
+- **No 1-Block Pieces**: All dealt trays contain shapes with at least 2 blocks, using smart solvable 3-piece tray dealing.
+- **Prominent, High-Reward Combos**: Centered glowing combo banner with a 3-move countdown streak tracker, boosted combo points (`base × combo × 2 + (combo − 1) × 25 × lines` for `combo >= 2`), big combo callouts, board glow pulses, and extra particle punch.
+- **Pixel-Tuned Touch Controls**: Generous tray hitboxes, upward thumb-lift offset on touch, magnetic placement snapping, live line-clear preview glow, edge-safe side margins, synthesized Web Audio chimes, and Pixel haptics.
+- **Auto-Save & Offline Play**: Game progress, high score, and preferences persist in `localStorage`; Service Worker uses network-first with cache fallback so updates roll out cleanly while staying 100% playable offline.
 
 ## Run Locally
 
@@ -30,14 +32,6 @@ node --test /Users/aosman/GitWork/block-blast/tests/engine.test.mjs
 python3 /Users/aosman/GitWork/block-blast/scripts/generate_icons.py
 ```
 
-## Install on Pixel 10 Pro (Full-Screen Offline PWA)
+## Install on Pixel 10 Pro
 
-Android Chrome requires **HTTPS** to register the Service Worker for full offline caching and standalone WebAPK home-screen installation (plain LAN `http://192.168.x.x:8080` works for quick previewing, though without full offline install).
-
-The easiest free HTTPS host is **GitHub Pages**:
-
-1. Push this folder to a GitHub repository.
-2. Enable **Settings → Pages → Deploy from branch (`main`, `/ (root)`)**.
-3. Open the `https://<username>.github.io/<repo>/` URL in **Chrome** on your Pixel 10 Pro.
-4. Tap the three-dot menu (**⋮**) → **Add to Home screen** → **Install** (or tap the **Install app** prompt).
-5. Launch **Block Blast** from your home screen — it runs full-screen, offline, and ad-free.
+Open https://adammosman.github.io/block-blast/ in **Chrome** on your Pixel 10 Pro, tap **⋮** → **Add to Home screen** → **Install**, and launch **Zack's Blocks** from your home screen.

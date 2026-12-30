@@ -13,8 +13,15 @@ export const PALETTE = Object.freeze([
   { id: 7, name: 'amethyst', hex: '#A96BFF', light: '#CB9EFF', dark: '#7E41D6' },
 ]);
 
-export function getColorById(id) {
-  return PALETTE[id - 1] || PALETTE[0];
+export function getColorById(id, palette = PALETTE) {
+  return palette[id - 1] || palette[0];
+}
+
+export function calculateClearPoints(linesCleared, combo) {
+  if (linesCleared <= 0 || combo <= 0) return 0;
+  const baseClear = 10 * linesCleared * linesCleared;
+  if (combo === 1) return baseClear;
+  return baseClear * combo * 2 + (combo - 1) * 25 * linesCleared;
 }
 
 function makeShape(id, family, weight, cells) {
@@ -86,17 +93,15 @@ function expandOrientations(baseId, family, totalWeight, baseCells, allowFlip = 
   );
 }
 
+// Note: 1-block pieces are intentionally excluded.
 export const SHAPES = Object.freeze([
-  // Single cell (low weight)
-  makeShape('mono', 'mono', 1.6, [[0, 0]]),
-
   // Dominoes
-  makeShape('dom_h', 'domino', 3.4, [[0, 0], [0, 1]]),
-  makeShape('dom_v', 'domino', 3.4, [[0, 0], [1, 0]]),
+  makeShape('dom_h', 'domino', 3.8, [[0, 0], [0, 1]]),
+  makeShape('dom_v', 'domino', 3.8, [[0, 0], [1, 0]]),
 
   // 2-cell diagonals (low weight)
-  makeShape('diag_dr', 'diag2', 1.1, [[0, 0], [1, 1]]),
-  makeShape('diag_dl', 'diag2', 1.1, [[0, 1], [1, 0]]),
+  makeShape('diag_dr', 'diag2', 1.2, [[0, 0], [1, 1]]),
+  makeShape('diag_dl', 'diag2', 1.2, [[0, 1], [1, 0]]),
 
   // Straight 3, 4, 5
   makeShape('tri_h', 'line3', 5.0, [[0, 0], [0, 1], [0, 2]]),
@@ -107,7 +112,7 @@ export const SHAPES = Object.freeze([
   makeShape('pent_v', 'line5', 2.8, [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]),
 
   // Rectangles / squares
-  makeShape('sq_2x2', 'sq2', 7.2, [[0, 0], [0, 1], [1, 0], [1, 1]]),
+  makeShape('sq_2x2', 'sq2', 7.4, [[0, 0], [0, 1], [1, 0], [1, 1]]),
   makeShape('rect_2x3', 'rect23', 3.8, [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]),
   makeShape('rect_3x2', 'rect23', 3.8, [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1]]),
   makeShape('sq_3x3', 'sq3', 4.2, [
@@ -117,10 +122,10 @@ export const SHAPES = Object.freeze([
   ]),
 
   // Small L (3 cells, 4 rotations)
-  ...expandOrientations('smL', 'smallL', 9.0, [[0, 0], [1, 0], [1, 1]], false),
+  ...expandOrientations('smL', 'smallL', 9.2, [[0, 0], [1, 0], [1, 1]], false),
 
   // Big 3x3 L (5 cells, 4 rotations)
-  ...expandOrientations('bigL', 'bigL', 7.5, [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], false),
+  ...expandOrientations('bigL', 'bigL', 7.4, [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], false),
 
   // Tetromino L & J (8 orientations)
   ...expandOrientations('tetL', 'tetL', 12.0, [[0, 0], [1, 0], [2, 0], [2, 1]], true),
@@ -324,11 +329,6 @@ const PERMUTATIONS_3 = [
   [2, 1, 0],
 ];
 
-/**
- * Checks if a sequence of shapes can all be placed sequentially on `board`
- * (simulating line clears after each placement). Bounded by a node budget so
- * worst-case backtracking remains instant during tray generation.
- */
 function canPlaceSequence(board, shapes, idx, budget) {
   if (idx >= shapes.length) return true;
   if (budget.nodes <= 0) return false;
@@ -354,7 +354,6 @@ function canPlaceSequence(board, shapes, idx, budget) {
   }
   if (candidates.length === 0) return false;
 
-  // Prefer clearing placements first to find valid sequences quickly.
   candidates.sort((a, b) => b[0] - a[0]);
 
   const branchCap = budget.branchCap;
@@ -408,8 +407,6 @@ export function generateSmartTray(board, rng = Math.random) {
   const maxAttempts = 45;
   const filled = countFilledCells(board);
 
-  // Use tighter backtracking budgets on open boards (first branch almost always wins)
-  // and slightly wider search on crowded boards.
   const searchOpts = filled >= 40
     ? { nodeLimit: 180, branchCap: 10 }
     : { nodeLimit: 90, branchCap: 6 };
@@ -420,7 +417,6 @@ export function generateSmartTray(board, rng = Math.random) {
       pickWeightedShape(rng),
       pickWeightedShape(rng),
     ];
-    // Avoid 3 identical shapes in one hand.
     if (shapes[0].id === shapes[1].id && shapes[1].id === shapes[2].id) {
       continue;
     }
@@ -430,10 +426,8 @@ export function generateSmartTray(board, rng = Math.random) {
     }
   }
 
-  // Fallback: collect all shapes that currently fit on the board.
   const fitting = SHAPES.filter((s) => hasAnyPlacement(board, s));
   if (fitting.length === 0) {
-    // Board is completely locked; return random distinct-color pieces so Game Over triggers cleanly.
     const fallbackShapes = [];
     for (let i = 0; i < TRAY_SIZE; i++) {
       let s = pickWeightedShape(rng);
@@ -447,7 +441,6 @@ export function generateSmartTray(board, rng = Math.random) {
 
   const fittingWeight = fitting.reduce((sum, s) => sum + s.weight, 0);
 
-  // Try to assemble a solvable tray from fitting shapes first.
   for (let attempt = 0; attempt < 25; attempt++) {
     const shapes = [
       pickWeightedShape(rng, fitting, fittingWeight),
@@ -463,7 +456,6 @@ export function generateSmartTray(board, rng = Math.random) {
     }
   }
 
-  // Guarantee at least one playable piece (and prefer fitting pieces when available).
   const fallback = [];
   for (let i = 0; i < TRAY_SIZE; i++) {
     let s;
@@ -506,6 +498,7 @@ export function createInitialState(bestScore = 0, rng = Math.random) {
     bestScore: Math.max(0, Math.floor(bestScore || 0)),
     combo: 0,
     movesSinceClear: 0,
+    totalLinesCleared: 0,
     gameOver: isGameOver(board, tray),
   };
 }
@@ -574,11 +567,12 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
   }
 
   const placementPoints = piece.shape.cells.length;
-  const clearPoints = linesCleared === 0 ? 0 : 10 * linesCleared * linesCleared * nextCombo;
+  const clearPoints = calculateClearPoints(linesCleared, nextCombo);
   const boardNowEmpty = linesCleared > 0 && isBoardEmpty(nextBoard);
   const allClearBonus = boardNowEmpty ? ALL_CLEAR_BONUS : 0;
   const pointsEarned = placementPoints + clearPoints + allClearBonus;
 
+  const nextTotalLinesCleared = Math.max(0, Math.floor(state.totalLinesCleared || 0)) + linesCleared;
   const nextScore = state.score + pointsEarned;
   const newBest = nextScore > state.bestScore;
   const nextBestScore = newBest ? nextScore : state.bestScore;
@@ -602,6 +596,7 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
     bestScore: nextBestScore,
     combo: nextCombo,
     movesSinceClear: nextMovesSinceClear,
+    totalLinesCleared: nextTotalLinesCleared,
     gameOver: nextGameOver,
   };
 
@@ -617,6 +612,7 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
     allClearBonus,
     pointsEarned,
     combo: nextCombo,
+    totalLinesCleared: nextTotalLinesCleared,
     isAllClear: boardNowEmpty,
     dealtNewTray,
     newBest,
@@ -636,6 +632,7 @@ export function serializeState(state) {
     bestScore: state.bestScore,
     combo: state.combo,
     movesSinceClear: state.movesSinceClear,
+    totalLinesCleared: Math.max(0, Math.floor(state.totalLinesCleared || 0)),
     gameOver: Boolean(state.gameOver),
   });
 }
@@ -689,6 +686,14 @@ export function deserializeState(raw) {
   if (!isValidInt(data.combo, 0, 10000)) return null;
   if (!isValidInt(data.movesSinceClear, 0, COMBO_GRACE_MOVES)) return null;
 
+  const totalLinesCleared =
+    data.totalLinesCleared === undefined
+      ? 0
+      : Number.isFinite(data.totalLinesCleared) && data.totalLinesCleared >= 0
+        ? Math.floor(data.totalLinesCleared)
+        : null;
+  if (totalLinesCleared === null) return null;
+
   const score = Math.floor(data.score);
   const bestScore = Math.max(score, Math.floor(data.bestScore));
 
@@ -699,6 +704,7 @@ export function deserializeState(raw) {
     bestScore,
     combo: data.combo,
     movesSinceClear: data.combo > 0 ? data.movesSinceClear : 0,
+    totalLinesCleared,
     gameOver: isGameOver(board, tray),
   };
 }
