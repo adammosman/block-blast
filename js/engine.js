@@ -717,6 +717,8 @@ export function createInitialState(bestScore = 0, rng = Math.random) {
     clearedInCurrentTray: false,
     totalLinesCleared: 0,
     themeOffset: 0,
+    themeOrder: null,
+    themePos: 0,
     gameOver: isGameOver(board, tray),
   };
 }
@@ -815,6 +817,8 @@ export function placePiece(state, trayIndex, row, col, rng = Math.random) {
     clearedInCurrentTray: nextClearedInTray,
     totalLinesCleared: nextTotalLinesCleared,
     themeOffset: Math.max(0, Math.floor(state.themeOffset || 0)),
+    themeOrder: Array.isArray(state.themeOrder) ? state.themeOrder.slice() : null,
+    themePos: Number.isInteger(state.themePos) && state.themePos >= 0 ? state.themePos : 0,
     gameOver: nextGameOver,
   };
 
@@ -852,6 +856,8 @@ export function serializeState(state) {
     clearedInCurrentTray: Boolean(state.clearedInCurrentTray),
     totalLinesCleared: Math.max(0, Math.floor(state.totalLinesCleared || 0)),
     themeOffset: Math.max(0, Math.floor(state.themeOffset || 0)),
+    themeOrder: Array.isArray(state.themeOrder) ? state.themeOrder.slice() : null,
+    themePos: Number.isInteger(state.themePos) && state.themePos >= 0 ? state.themePos : 0,
     gameOver: Boolean(state.gameOver),
   });
 }
@@ -928,6 +934,28 @@ export function deserializeState(raw) {
         : null;
   if (themeOffset === null) return null;
 
+  let themeOrder = null;
+  if (data.themeOrder !== undefined && data.themeOrder !== null) {
+    if (!Array.isArray(data.themeOrder)) return null;
+    const seen = new Set();
+    const cleaned = [];
+    for (let i = 0; i < data.themeOrder.length; i++) {
+      const v = data.themeOrder[i];
+      if (!Number.isInteger(v) || v < 0 || seen.has(v)) return null;
+      seen.add(v);
+      cleaned.push(v);
+    }
+    themeOrder = cleaned;
+  }
+
+  const themePos =
+    data.themePos === undefined
+      ? 0
+      : Number.isInteger(data.themePos) && data.themePos >= 0
+        ? data.themePos
+        : null;
+  if (themePos === null) return null;
+
   const score = Math.floor(data.score);
   const bestScore = Math.max(score, Math.floor(data.bestScore));
 
@@ -940,6 +968,8 @@ export function deserializeState(raw) {
     clearedInCurrentTray: data.combo > 0 ? clearedInCurrentTray : false,
     totalLinesCleared,
     themeOffset,
+    themeOrder,
+    themePos,
     gameOver: isGameOver(board, tray),
   };
 }

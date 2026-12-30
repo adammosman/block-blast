@@ -711,3 +711,86 @@ export function getThemeForLines(totalLinesCleared = 0, themeOffset = 0) {
   const index = ((raw % THEMES.length) + THEMES.length) % THEMES.length;
   return { index, theme: THEMES[index] };
 }
+
+export function isValidThemeOrder(order) {
+  if (!Array.isArray(order) || order.length !== THEMES.length) return false;
+  const seen = new Set();
+  for (let i = 0; i < order.length; i++) {
+    const v = order[i];
+    if (!Number.isInteger(v) || v < 0 || v >= THEMES.length || seen.has(v)) {
+      return false;
+    }
+    seen.add(v);
+  }
+  return seen.size === THEMES.length;
+}
+
+export function createShuffledThemeOrder(rng = Math.random, opts = {}) {
+  const n = THEMES.length;
+  const hasFirst =
+    Number.isInteger(opts.firstIndex) &&
+    opts.firstIndex >= 0 &&
+    opts.firstIndex < n;
+
+  const order = [];
+  if (hasFirst) {
+    for (let i = 0; i < n; i++) {
+      if (i !== opts.firstIndex) order.push(i);
+    }
+  } else {
+    for (let i = 0; i < n; i++) order.push(i);
+  }
+
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = order[i];
+    order[i] = order[j];
+    order[j] = tmp;
+  }
+
+  if (hasFirst) {
+    order.unshift(opts.firstIndex);
+  } else if (
+    Number.isInteger(opts.avoidFirstIndex) &&
+    opts.avoidFirstIndex >= 0 &&
+    opts.avoidFirstIndex < n &&
+    n > 1 &&
+    order[0] === opts.avoidFirstIndex
+  ) {
+    const swapIdx = 1 + Math.floor(rng() * (n - 1));
+    const tmp = order[0];
+    order[0] = order[swapIdx];
+    order[swapIdx] = tmp;
+  }
+
+  return order;
+}
+
+export function advanceThemeDeck(themeOrder, themePos = 0, steps = 1, rng = Math.random) {
+  const n = THEMES.length;
+  let order = isValidThemeOrder(themeOrder)
+    ? themeOrder.slice()
+    : createShuffledThemeOrder(rng);
+  let pos = Number.isInteger(themePos)
+    ? Math.max(0, Math.min(n - 1, themePos))
+    : 0;
+
+  const safeSteps = Math.max(0, Math.floor(steps || 0));
+  for (let s = 0; s < safeSteps; s++) {
+    if (pos + 1 >= n) {
+      const lastTheme = order[pos];
+      order = createShuffledThemeOrder(rng, { avoidFirstIndex: lastTheme });
+      pos = 0;
+    } else {
+      pos++;
+    }
+  }
+
+  const index = order[pos];
+  return {
+    themeOrder: order,
+    themePos: pos,
+    index,
+    theme: THEMES[index],
+  };
+}

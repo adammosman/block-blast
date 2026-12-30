@@ -1,14 +1,14 @@
-const CACHE_NAME = 'zacks-blocks-v6';
+const CACHE_NAME = 'zacks-blocks-v7';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=6',
+  './styles.css?v=7',
   './manifest.json',
-  './js/app.js?v=6',
-  './js/engine.js?v=6',
-  './js/themes.js?v=6',
-  './js/audio.js?v=6',
+  './js/app.js?v=7',
+  './js/engine.js?v=7',
+  './js/themes.js?v=7',
+  './js/audio.js?v=7',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

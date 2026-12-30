@@ -22,7 +22,15 @@ import {
   previewPlacementClears,
   serializeState,
 } from '../js/engine.js';
-import { LINES_PER_THEME, THEMES, VALID_STYLES, getThemeForLines } from '../js/themes.js';
+import {
+  LINES_PER_THEME,
+  THEMES,
+  VALID_STYLES,
+  advanceThemeDeck,
+  createShuffledThemeOrder,
+  getThemeForLines,
+  isValidThemeOrder,
+} from '../js/themes.js';
 
 function seededRng(seed = 42) {
   let s = seed >>> 0;
@@ -547,10 +555,58 @@ test('isGameOver respects sequential clear unlocks and detects true lockouts', (
   assert.equal(isGameOver(locked, [null, null, null]), false);
 });
 
-test('serializeState and deserializeState round-trip cleanly including clearedInCurrentTray, totalLinesCleared, themeOffset, and legacy payloads', () => {
+test('shuffled theme deck visits all 20 themes without repeats and avoids boundary repeats', () => {
+  const rngA = seededRng(111);
+  const rngB = seededRng(999);
+  const orderA = createShuffledThemeOrder(rngA);
+  const orderB = createShuffledThemeOrder(rngB);
+  assert.equal(isValidThemeOrder(orderA), true);
+  assert.equal(isValidThemeOrder(orderB), true);
+  assert.notDeepEqual(orderA, orderB);
+
+  const pinned = createShuffledThemeOrder(seededRng(42), { firstIndex: 7 });
+  assert.equal(isValidThemeOrder(pinned), true);
+  assert.equal(pinned[0], 7);
+
+  for (let s = 1; s <= 25; s++) {
+    const avoided = createShuffledThemeOrder(seededRng(s), { avoidFirstIndex: 5 });
+    assert.equal(isValidThemeOrder(avoided), true);
+    assert.notEqual(avoided[0], 5);
+  }
+
+  // Walk through 2 full cycles (40 steps): zero repeats inside each 20-theme bag,
+  // and theme #21 (first of bag 2) never equals theme #20 (last of bag 1).
+  let deck = createShuffledThemeOrder(seededRng(2027));
+  let pos = 0;
+  const bag1 = [deck[pos]];
+  for (let step = 1; step < THEMES.length; step++) {
+    const next = advanceThemeDeck(deck, pos, 1, seededRng(2027 + step));
+    deck = next.themeOrder;
+    pos = next.themePos;
+    bag1.push(next.index);
+  }
+  assert.equal(new Set(bag1).size, THEMES.length);
+
+  const lastOfBag1 = bag1[bag1.length - 1];
+  const bag2 = [];
+  for (let step = 0; step < THEMES.length; step++) {
+    const next = advanceThemeDeck(deck, pos, 1, seededRng(5000 + step));
+    deck = next.themeOrder;
+    pos = next.themePos;
+    bag2.push(next.index);
+  }
+  assert.equal(new Set(bag2).size, THEMES.length);
+  assert.notEqual(bag2[0], lastOfBag1);
+});
+
+test('serializeState and deserializeState round-trip cleanly including themeOrder, themePos, clearedInCurrentTray, totalLinesCleared, themeOffset, and legacy payloads', () => {
   const rng = seededRng(99);
   const initial = createInitialState(1250, rng);
-  const moved = placePiece({ ...initial, combo: 2, clearedInCurrentTray: true, totalLinesCleared: 11, themeOffset: 4 }, 0, 0, 0, rng).state;
+  const deck = createShuffledThemeOrder(rng);
+  const moved = placePiece(
+    { ...initial, combo: 2, clearedInCurrentTray: true, totalLinesCleared: 11, themeOffset: 4, themeOrder: deck, themePos: 7 },
+    0, 0, 0, rng
+  ).state;
 
   const raw = serializeState(moved);
   const restored = deserializeState(raw);
@@ -562,18 +618,24 @@ test('serializeState and deserializeState round-trip cleanly including clearedIn
   assert.equal(restored.clearedInCurrentTray, moved.clearedInCurrentTray);
   assert.equal(restored.totalLinesCleared, moved.totalLinesCleared);
   assert.equal(restored.themeOffset, 4);
+  assert.deepEqual(restored.themeOrder, deck);
+  assert.equal(restored.themePos, 7);
 
-  // Legacy payload missing clearedInCurrentTray, totalLinesCleared, and themeOffset defaults safely
+  // Legacy payload missing themeOrder, themePos, clearedInCurrentTray, totalLinesCleared, and themeOffset defaults safely
   const legacyObj = JSON.parse(raw);
   delete legacyObj.totalLinesCleared;
   delete legacyObj.clearedInCurrentTray;
   delete legacyObj.themeOffset;
+  delete legacyObj.themeOrder;
+  delete legacyObj.themePos;
   legacyObj.movesSinceClear = 2;
   const legacyRestored = deserializeState(JSON.stringify(legacyObj));
   assert.ok(legacyRestored);
   assert.equal(legacyRestored.clearedInCurrentTray, false);
   assert.equal(legacyRestored.totalLinesCleared, 0);
   assert.equal(legacyRestored.themeOffset, 0);
+  assert.equal(legacyRestored.themeOrder, null);
+  assert.equal(legacyRestored.themePos, 0);
 
   // Legacy payload containing removed 'mono' shape is rejected cleanly
   const monoObj = JSON.parse(raw);

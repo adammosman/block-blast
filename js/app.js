@@ -9,9 +9,17 @@ import {
   placePiece,
   previewPlacementClears,
   serializeState,
-} from './engine.js?v=6';
-import { THEMES, getThemeForLines } from './themes.js?v=6';
-import { createAudioAndHaptics } from './audio.js?v=6';
+} from './engine.js?v=7';
+import {
+  LINES_PER_THEME,
+  THEMES,
+  advanceThemeDeck,
+  createShuffledThemeOrder,
+  getThemeByIndex,
+  getThemeForLines,
+  isValidThemeOrder,
+} from './themes.js?v=7';
+import { createAudioAndHaptics } from './audio.js?v=7';
 
 const STORAGE_KEY = 'zacksblocks.state.v1';
 const LEGACY_STORAGE_KEY = 'blockblast.state.v1';
@@ -149,14 +157,25 @@ const btnConfirmRestart = document.getElementById('btn-confirm-restart');
 
 const audio = createAudioAndHaptics();
 
+function ensureThemeDeck(targetState) {
+  if (!isValidThemeOrder(targetState.themeOrder)) {
+    const opts = targetState.score > 0
+      ? { firstIndex: getThemeForLines(targetState.totalLinesCleared, targetState.themeOffset).index }
+      : {};
+    targetState.themeOrder = createShuffledThemeOrder(Math.random, opts);
+    targetState.themePos = 0;
+  } else if (!Number.isInteger(targetState.themePos) || targetState.themePos < 0 || targetState.themePos >= THEMES.length) {
+    targetState.themePos = 0;
+  }
+  const index = targetState.themeOrder[targetState.themePos];
+  return { index, theme: getThemeByIndex(index) };
+}
+
 const initialBest = loadStoredBestScore();
 let state = loadSavedState(initialBest) || createInitialState(initialBest);
+let { index: activeThemeIndex, theme: activeTheme } = ensureThemeDeck(state);
+let menuThemeSelected = false;
 saveState(state);
-
-let { index: activeThemeIndex, theme: activeTheme } = getThemeForLines(
-  state.totalLinesCleared,
-  state.themeOffset
-);
 
 let displayedScore = state.score;
 let runHadNewBest = false;
@@ -376,7 +395,7 @@ function startTrayEntrance(now = performance.now()) {
   trayDealStart = [now, now + 55, now + 110];
 }
 
-function restartGame() {
+function restartGame({ keepCurrentTheme = false } = {}) {
   hideGameOver();
   hideRestartConfirm();
   drag = null;
@@ -392,12 +411,16 @@ function restartGame() {
   lastComboShown = 0;
 
   const best = Math.max(state.bestScore, loadStoredBestScore());
-  const preservedOffset = Math.max(0, Math.floor(state.themeOffset || 0));
+  const prevThemeIndex = activeThemeIndex;
   state = createInitialState(best);
-  state.themeOffset = preservedOffset;
+  state.themeOrder = createShuffledThemeOrder(
+    Math.random,
+    keepCurrentTheme ? { firstIndex: prevThemeIndex } : { avoidFirstIndex: prevThemeIndex }
+  );
+  state.themePos = 0;
   saveState(state);
 
-  const nextThemeInfo = getThemeForLines(state.totalLinesCleared, state.themeOffset);
+  const nextThemeInfo = ensureThemeDeck(state);
   activeThemeIndex = nextThemeInfo.index;
   applyTheme(nextThemeInfo.theme, false);
 
@@ -1415,20 +1438,24 @@ function computeCellsCentroid(cells) {
 }
 
 function commitPlacement(dragState, snap) {
+  const prevLines = Math.max(0, Math.floor(state.totalLinesCleared || 0));
   const result = placePiece(state, dragState.trayIndex, snap.row, snap.col);
   if (!result) return false;
 
   state = result.state;
   if (result.newBest) runHadNewBest = true;
-  saveState(state);
 
-  // Rotate theme every LINES_PER_THEME lines cleared
-  const nextThemeInfo = getThemeForLines(state.totalLinesCleared, state.themeOffset);
-  const themeChanged = nextThemeInfo.index !== activeThemeIndex;
-  if (themeChanged) {
-    activeThemeIndex = nextThemeInfo.index;
-    applyTheme(nextThemeInfo.theme, true);
+  // Advance through shuffled non-repeating theme deck every LINES_PER_THEME lines cleared
+  const prevStep = Math.floor(prevLines / LINES_PER_THEME);
+  const nextStep = Math.floor(state.totalLinesCleared / LINES_PER_THEME);
+  if (nextStep > prevStep) {
+    const next = advanceThemeDeck(state.themeOrder, state.themePos, nextStep - prevStep);
+    state.themeOrder = next.themeOrder;
+    state.themePos = next.themePos;
+    activeThemeIndex = next.index;
+    applyTheme(next.theme, true);
   }
+  saveState(state);
 
   updateHud(false);
   updateMenuContent();
@@ -1673,24 +1700,29 @@ btnHome.addEventListener('click', () => {
 if (btnMenuTheme) {
   btnMenuTheme.addEventListener('click', () => {
     audio.unlock();
-    state.themeOffset = ((Math.floor(state.themeOffset || 0) + 1) % THEMES.length);
+    const next = advanceThemeDeck(state.themeOrder, state.themePos, 1);
+    state.themeOrder = next.themeOrder;
+    state.themePos = next.themePos;
+    menuThemeSelected = true;
     saveState(state);
-    const nextThemeInfo = getThemeForLines(state.totalLinesCleared, state.themeOffset);
-    activeThemeIndex = nextThemeInfo.index;
-    applyTheme(nextThemeInfo.theme, false);
+    activeThemeIndex = next.index;
+    applyTheme(next.theme, false);
     audio.pickup();
   });
 }
 
 btnMenuContinue.addEventListener('click', () => {
   audio.unlock();
+  menuThemeSelected = false;
   closeMainMenu();
 });
 
 btnMenuPlay.addEventListener('click', () => {
   audio.unlock();
+  const keepTheme = menuThemeSelected;
+  menuThemeSelected = false;
   if (state.score > 0 || state.gameOver) {
-    restartGame();
+    restartGame({ keepCurrentTheme: keepTheme });
   }
   closeMainMenu();
 });
