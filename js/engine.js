@@ -1,5 +1,6 @@
 export const BOARD_SIZE = 8;
 export const TRAY_SIZE = 3;
+export const COMBO_GRACE_MOVES = 3; // Legacy export kept for older cached clients
 export const ALL_CLEAR_BONUS = 300;
 
 export const PALETTE = Object.freeze([

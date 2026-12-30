@@ -299,14 +299,17 @@ test('multiple clears within the same group of 3 blocks each increment combo', (
   assert.equal(res.state.clearedInCurrentTray, false);
 });
 
-test('themes include 10 varied tactile and monochrome themes rotating every LINES_PER_THEME lines', () => {
-  assert.equal(THEMES.length, 10);
+test('themes include 20 varied themes covering all 17 block styles and rotating every LINES_PER_THEME lines', () => {
+  assert.equal(THEMES.length, 20);
+  assert.equal(VALID_STYLES.length, 17);
   assert.equal(LINES_PER_THEME, 6);
 
+  const usedStyles = new Set();
   let monoCount = 0;
   let multiCount = 0;
   for (const theme of THEMES) {
     assert.ok(VALID_STYLES.includes(theme.style), `Invalid style ${theme.style} for ${theme.id}`);
+    usedStyles.add(theme.style);
     assert.equal(theme.palette.length, 7);
     const uniqueHexes = new Set(theme.palette.map((c) => c.hex));
     if (theme.monochrome) {
@@ -317,16 +320,17 @@ test('themes include 10 varied tactile and monochrome themes rotating every LINE
       assert.equal(uniqueHexes.size, 7, `Multi-color theme ${theme.id} should use 7 distinct colors`);
     }
   }
-  assert.ok(monoCount >= 4, `Expected >=4 monochrome themes, got ${monoCount}`);
-  assert.ok(multiCount >= 6, `Expected >=6 multi-color themes, got ${multiCount}`);
+  assert.equal(usedStyles.size, VALID_STYLES.length, 'Every block style should be used by at least one theme');
+  assert.equal(monoCount, 7);
+  assert.equal(multiCount, 13);
 
   assert.equal(getThemeForLines(0, 0).index, 0);
   assert.equal(getThemeForLines(LINES_PER_THEME - 1, 0).index, 0);
   assert.equal(getThemeForLines(LINES_PER_THEME, 0).index, 1);
   assert.equal(getThemeForLines(LINES_PER_THEME * 2 + 3, 0).index, 2);
   assert.equal(getThemeForLines(LINES_PER_THEME * THEMES.length, 0).index, 0);
-  assert.equal(getThemeForLines(0, 3).index, 3);
-  assert.equal(getThemeForLines(LINES_PER_THEME * 2, 9).index, 1);
+  assert.equal(getThemeForLines(0, 12).index, 12);
+  assert.equal(getThemeForLines(LINES_PER_THEME * 2, 19).index, 1);
   assert.equal(getThemeForLines(LINES_PER_THEME * (THEMES.length + 1), 0).theme.id, THEMES[1].id);
 });
 

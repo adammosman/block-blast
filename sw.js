@@ -1,14 +1,14 @@
-const CACHE_NAME = 'zacks-blocks-v5';
+const CACHE_NAME = 'zacks-blocks-v6';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css',
+  './styles.css?v=6',
   './manifest.json',
-  './js/themes.js',
-  './js/engine.js',
-  './js/audio.js',
-  './js/app.js',
+  './js/app.js?v=6',
+  './js/engine.js?v=6',
+  './js/themes.js?v=6',
+  './js/audio.js?v=6',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -18,7 +18,13 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then((cache) =>
+        Promise.all(
+          PRECACHE_ASSETS.map((url) =>
+            cache.add(new Request(url, { cache: 'reload' }))
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -38,8 +44,8 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first with cache fallback so updates roll out cleanly on GitHub Pages
-// while keeping full offline playability on the Pixel 10 Pro.
+// Network-first with HTTP cache revalidation and offline cache fallback so updates
+// on GitHub Pages arrive atomically while remaining 100% playable offline.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -48,7 +54,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();

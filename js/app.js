@@ -9,9 +9,9 @@ import {
   placePiece,
   previewPlacementClears,
   serializeState,
-} from './engine.js';
-import { THEMES, getThemeForLines } from './themes.js';
-import { createAudioAndHaptics } from './audio.js';
+} from './engine.js?v=6';
+import { THEMES, getThemeForLines } from './themes.js?v=6';
+import { createAudioAndHaptics } from './audio.js?v=6';
 
 const STORAGE_KEY = 'zacksblocks.state.v1';
 const LEGACY_STORAGE_KEY = 'blockblast.state.v1';
@@ -129,7 +129,7 @@ const themeToastName = document.getElementById('theme-toast-name');
 
 const mainMenu = document.getElementById('main-menu');
 const menuBestScore = document.getElementById('menu-best-score');
-const btnMenuTheme = document.getElementById('btn-menu-theme');
+const btnMenuTheme = document.getElementById('btn-menu-theme') || document.querySelector('.menu-theme-pill');
 const menuThemeName = document.getElementById('menu-theme-name');
 const btnMenuContinue = document.getElementById('btn-menu-continue');
 const btnMenuPlay = document.getElementById('btn-menu-play');
@@ -403,6 +403,7 @@ function restartGame() {
 
   updateHud(true);
   updateMenuContent();
+  computeLayout();
   startTrayEntrance();
   audio.restart();
 }
@@ -508,10 +509,20 @@ function drawThemedTile(x, y, size, color, options = {}) {
     style === 'gummy' ? 0.36 :
     style === 'ceramic' ? 0.28 :
     style === 'pixel' ? 0.04 :
+    style === 'origami' ? 0.08 :
+    style === 'blueprint' ? 0.08 :
+    style === 'mosaic' ? 0.08 :
+    style === 'chocolate' ? 0.12 :
+    style === 'stitch' ? 0.18 :
     style === 'wood' ? 0.16 :
     style === 'lego' ? 0.14 :
     style === 'metallic' ? 0.14 :
     style === 'gem' ? 0.14 :
+    style === 'marble' ? 0.18 :
+    style === 'neon' ? 0.18 :
+    style === 'ice' ? 0.2 :
+    style === 'terrazzo' ? 0.18 :
+    style === 'honeycomb' ? 0.18 :
     0.22;
 
   const r = Math.max(1.5, drawSize * radiusRatio);
@@ -521,7 +532,7 @@ function drawThemedTile(x, y, size, color, options = {}) {
 
   if (glow) {
     ctx.shadowColor = activeTheme.monochrome
-      ? 'rgba(255, 240, 170, 0.78)'
+      ? hexToRgba(activeTheme.comboAccent, 0.78)
       : hexToRgba(color.hex, 0.65);
     ctx.shadowBlur = Math.max(10, drawSize * 0.42);
   }
@@ -536,8 +547,10 @@ function drawThemedTile(x, y, size, color, options = {}) {
     mGrad.addColorStop(0.76, color.light);
     mGrad.addColorStop(1, color.dark);
     ctx.fillStyle = mGrad;
-  } else if (style === 'pixel') {
+  } else if (style === 'pixel' || style === 'origami' || style === 'blueprint') {
     ctx.fillStyle = color.hex;
+  } else if (style === 'neon') {
+    ctx.fillStyle = '#121626';
   } else {
     const grad = ctx.createLinearGradient(dx, dy, dx + drawSize, dy + drawSize);
     grad.addColorStop(0, color.light);
@@ -843,6 +856,405 @@ function drawThemedTile(x, y, size, color, options = {}) {
       ctx.strokeStyle = 'rgba(10, 14, 22, 0.45)';
       ctx.lineWidth = Math.max(1, drawSize * 0.03);
       ctx.strokeRect(dx + 0.5, dy + 0.5, drawSize - 1, drawSize - 1);
+    } else if (style === 'marble') {
+      // Polished veined stone with deterministic diagonal mineral veins
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const s1 = ((seed * 3.17) % 1);
+      const s2 = ((seed * 5.41) % 1);
+      // Primary dark mineral vein
+      ctx.beginPath();
+      ctx.moveTo(dx - 2, dy + drawSize * (0.18 + s1 * 0.52));
+      ctx.bezierCurveTo(
+        dx + drawSize * 0.32, dy + drawSize * (0.1 + s2 * 0.4),
+        dx + drawSize * 0.66, dy + drawSize * (0.55 - s1 * 0.28),
+        dx + drawSize + 2, dy + drawSize * (0.28 + s2 * 0.55)
+      );
+      ctx.strokeStyle = 'rgba(54, 65, 84, 0.28)';
+      ctx.lineWidth = Math.max(1, drawSize * 0.055);
+      ctx.stroke();
+
+      // Secondary branching soft vein
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * (0.2 + s2 * 0.5), dy - 2);
+      ctx.bezierCurveTo(
+        dx + drawSize * 0.48, dy + drawSize * 0.35,
+        dx + drawSize * 0.58, dy + drawSize * 0.68,
+        dx + drawSize * (0.85 - s1 * 0.4), dy + drawSize + 2
+      );
+      ctx.strokeStyle = 'rgba(72, 85, 108, 0.2)';
+      ctx.lineWidth = Math.max(0.8, drawSize * 0.032);
+      ctx.stroke();
+
+      // White mineral shimmer line
+      ctx.beginPath();
+      ctx.moveTo(dx, dy + drawSize * (0.72 - s2 * 0.35));
+      ctx.quadraticCurveTo(dx + drawSize * 0.5, dy + drawSize * 0.38, dx + drawSize, dy + drawSize * (0.15 + s1 * 0.25));
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+      ctx.lineWidth = Math.max(1, drawSize * 0.038);
+      ctx.stroke();
+
+      // Gloss reflection strip
+      const sheen = ctx.createLinearGradient(dx, dy, dx + drawSize * 0.7, dy + drawSize * 0.7);
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
+      sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.0)');
+      sheen.addColorStop(1, 'rgba(40, 50, 68, 0.14)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(dx, dy, drawSize, drawSize);
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.7, dy + 0.7, drawSize - 1.4, drawSize - 1.4, r);
+      ctx.strokeStyle = 'rgba(40, 50, 68, 0.24)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    } else if (style === 'neon') {
+      // Dark tinted inner core with glowing outer neon tube & bright center hairline
+      const inset = Math.max(2.5, drawSize * 0.16);
+      roundedRectPath(ctx, dx + inset * 0.7, dy + inset * 0.7, drawSize - inset * 1.4, drawSize - inset * 1.4, r * 0.78);
+      ctx.fillStyle = hexToRgba(color.hex, 0.16);
+      ctx.fill();
+
+      ctx.save();
+      ctx.shadowColor = hexToRgba(color.hex, 0.92);
+      ctx.shadowBlur = Math.max(5, drawSize * 0.2);
+      roundedRectPath(ctx, dx + inset * 0.55, dy + inset * 0.55, drawSize - inset * 1.1, drawSize - inset * 1.1, r * 0.8);
+      ctx.strokeStyle = color.hex;
+      ctx.lineWidth = Math.max(2, drawSize * 0.085);
+      ctx.stroke();
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + inset * 0.55, dy + inset * 0.55, drawSize - inset * 1.1, drawSize - inset * 1.1, r * 0.8);
+      ctx.strokeStyle = color.light;
+      ctx.lineWidth = Math.max(0.9, drawSize * 0.028);
+      ctx.stroke();
+
+      // Inner neon accent corner dot
+      ctx.beginPath();
+      ctx.arc(dx + drawSize * 0.5, dy + drawSize * 0.5, Math.max(1.5, drawSize * 0.09), 0, Math.PI * 2);
+      ctx.fillStyle = hexToRgba(color.light, 0.36);
+      ctx.fill();
+    } else if (style === 'ice') {
+      // Translucent frosted glacier cube with diagonal frost shards & snowy top rim
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      // Diagonal frost fracture facets
+      ctx.beginPath();
+      ctx.moveTo(dx, dy + drawSize * 0.55);
+      ctx.lineTo(dx + drawSize * 0.45, dy);
+      ctx.lineTo(dx + drawSize * 0.72, dy);
+      ctx.lineTo(dx + drawSize * 0.18, dy + drawSize);
+      ctx.lineTo(dx, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.62, dy + drawSize);
+      ctx.lineTo(dx + drawSize, dy + drawSize * 0.35);
+      ctx.lineTo(dx + drawSize, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.fill();
+
+      // Top snowy frost sheen
+      const topFrost = ctx.createLinearGradient(dx, dy, dx, dy + drawSize * 0.35);
+      topFrost.addColorStop(0, 'rgba(255, 255, 255, 0.58)');
+      topFrost.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+      ctx.fillStyle = topFrost;
+      ctx.fillRect(dx, dy, drawSize, drawSize * 0.35);
+
+      // Tiny frost glint
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.2, dy + drawSize * 0.24);
+      ctx.lineTo(dx + drawSize * 0.34, dy + drawSize * 0.14);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = Math.max(1.2, drawSize * 0.05);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 1, dy + 1, drawSize - 2, drawSize - 2, r * 0.94);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+      ctx.lineWidth = Math.max(1.2, drawSize * 0.042);
+      ctx.stroke();
+    } else if (style === 'stitch') {
+      // Tactile fabric patchwork tile with subtle weave + dashed cream thread border
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+      const weaveStep = Math.max(3, drawSize * 0.12);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < drawSize; i += weaveStep) {
+        ctx.beginPath();
+        ctx.moveTo(dx + i, dy);
+        ctx.lineTo(dx + i, dy + drawSize);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(dx, dy + i);
+        ctx.lineTo(dx + drawSize, dy + i);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const inset = Math.max(2.6, drawSize * 0.14);
+      ctx.save();
+      roundedRectPath(ctx, dx + inset, dy + inset, drawSize - inset * 2, drawSize - inset * 2, Math.max(2, r * 0.55));
+      ctx.setLineDash([Math.max(2.5, drawSize * 0.095), Math.max(2, drawSize * 0.07)]);
+      ctx.strokeStyle = 'rgba(255, 248, 232, 0.85)';
+      ctx.lineWidth = Math.max(1.1, drawSize * 0.042);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.6, dy + 0.6, drawSize - 1.2, drawSize - 1.2, r);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (style === 'terrazzo') {
+      // Smooth honed stone speckled with colorful angular mineral flecks
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+      const chipColors = ['#D65E4B', '#2F798F', '#E6A72E', '#4F7A5A', '#4A4340', '#A3658C'];
+      const chipCount = 7;
+      for (let i = 0; i < chipCount; i++) {
+        const h1 = ((seed * 13 + i * 29 + 7) % 17) / 17;
+        const h2 = ((seed * 19 + i * 11 + 3) % 17) / 17;
+        const h3 = ((seed * 7 + i * 23 + 5) % 13) / 13;
+        const cx = dx + drawSize * (0.14 + h1 * 0.72);
+        const cy = dy + drawSize * (0.14 + h2 * 0.72);
+        const sz = Math.max(2, drawSize * (0.07 + h3 * 0.065));
+        ctx.fillStyle = chipColors[(i + seed) % chipColors.length];
+        ctx.beginPath();
+        ctx.moveTo(cx - sz, cy - sz * 0.4);
+        ctx.lineTo(cx + sz * 0.6, cy - sz * 0.8);
+        ctx.lineTo(cx + sz * 0.9, cy + sz * 0.5);
+        ctx.lineTo(cx - sz * 0.3, cy + sz * 0.8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.7, dy + 0.7, drawSize - 1.4, drawSize - 1.4, r);
+      ctx.strokeStyle = 'rgba(40, 32, 26, 0.22)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    } else if (style === 'origami') {
+      // Crisp folded paper square split along diagonal crease with corner fold
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      // Upper-left illuminated flap
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx + drawSize, dy);
+      ctx.lineTo(dx, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = color.light;
+      ctx.fill();
+
+      // Lower-right shaded flap
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize, dy);
+      ctx.lineTo(dx + drawSize, dy + drawSize);
+      ctx.lineTo(dx, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = color.dark;
+      ctx.fill();
+
+      // Crisp diagonal crease highlight/shadow
+      ctx.beginPath();
+      ctx.moveTo(dx, dy + drawSize);
+      ctx.lineTo(dx + drawSize, dy);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.lineWidth = Math.max(1, drawSize * 0.032);
+      ctx.stroke();
+
+      // Bottom-right tiny folded-over corner triangle
+      const fold = drawSize * 0.26;
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize - fold, dy + drawSize);
+      ctx.lineTo(dx + drawSize, dy + drawSize - fold);
+      ctx.lineTo(dx + drawSize - fold, dy + drawSize - fold);
+      ctx.closePath();
+      ctx.fillStyle = color.hex;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize - fold, dy + drawSize);
+      ctx.lineTo(dx + drawSize, dy + drawSize - fold);
+      ctx.lineTo(dx + drawSize, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fill();
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.6, dy + 0.6, drawSize - 1.2, drawSize - 1.2, r);
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (style === 'mosaic') {
+      // 2x2 glossy ceramic mini-mosaic with crisp mortar cross-lines
+      const grout = Math.max(1.4, drawSize * 0.068);
+      const sub = (drawSize - grout * 3) / 2;
+      ctx.fillStyle = 'rgba(246, 240, 228, 0.85)';
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.fill();
+
+      for (let sr = 0; sr < 2; sr++) {
+        for (let sc = 0; sc < 2; sc++) {
+          const sx = dx + grout + sc * (sub + grout);
+          const sy = dy + grout + sr * (sub + grout);
+          roundedRectPath(ctx, sx, sy, sub, sub, Math.max(1.2, sub * 0.18));
+          const sg = ctx.createLinearGradient(sx, sy, sx + sub, sy + sub);
+          sg.addColorStop(0, color.light);
+          sg.addColorStop(0.55, color.hex);
+          sg.addColorStop(1, color.dark);
+          ctx.fillStyle = sg;
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+          ctx.fillRect(sx + 1.5, sy + 1.5, Math.max(1.5, sub * 0.42), Math.max(1.2, sub * 0.18));
+        }
+      }
+    } else if (style === 'honeycomb') {
+      // Warm beveled wax tile with embossed centered 3D hexagon cell
+      const cx = dx + drawSize * 0.5;
+      const cy = dy + drawSize * 0.5;
+      const hexR = drawSize * 0.33;
+
+      const traceHex = (rad) => {
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i - Math.PI / 6;
+          const hx = cx + Math.cos(a) * rad;
+          const hy = cy + Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+      };
+
+      traceHex(hexR);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 245, 200, 0.52)';
+      ctx.lineWidth = Math.max(1, drawSize * 0.042);
+      ctx.stroke();
+
+      traceHex(hexR * 0.68);
+      const hg = ctx.createRadialGradient(cx - hexR * 0.2, cy - hexR * 0.2, 1, cx, cy, hexR * 0.72);
+      hg.addColorStop(0, color.light);
+      hg.addColorStop(1, color.hex);
+      ctx.fillStyle = hg;
+      ctx.fill();
+
+      roundedRectPath(ctx, dx + 0.7, dy + 0.7, drawSize - 1.4, drawSize - 1.4, r);
+      ctx.strokeStyle = 'rgba(90, 56, 0, 0.24)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    } else if (style === 'blueprint') {
+      // Technical drafting block with internal schematic grid & crisp white corner ticks
+      const inset = Math.max(2, drawSize * 0.14);
+      ctx.strokeStyle = 'rgba(218, 240, 255, 0.26)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.5, dy + 2);
+      ctx.lineTo(dx + drawSize * 0.5, dy + drawSize - 2);
+      ctx.moveTo(dx + 2, dy + drawSize * 0.5);
+      ctx.lineTo(dx + drawSize - 2, dy + drawSize * 0.5);
+      ctx.stroke();
+
+      // White technical L-corner brackets
+      const tick = Math.max(3, drawSize * 0.18);
+      ctx.strokeStyle = 'rgba(235, 248, 255, 0.9)';
+      ctx.lineWidth = Math.max(1.1, drawSize * 0.04);
+      ctx.lineCap = 'square';
+      ctx.beginPath();
+      // TL
+      ctx.moveTo(dx + inset, dy + inset + tick);
+      ctx.lineTo(dx + inset, dy + inset);
+      ctx.lineTo(dx + inset + tick, dy + inset);
+      // TR
+      ctx.moveTo(dx + drawSize - inset - tick, dy + inset);
+      ctx.lineTo(dx + drawSize - inset, dy + inset);
+      ctx.lineTo(dx + drawSize - inset, dy + inset + tick);
+      // BL
+      ctx.moveTo(dx + inset, dy + drawSize - inset - tick);
+      ctx.lineTo(dx + inset, dy + drawSize - inset);
+      ctx.lineTo(dx + inset + tick, dy + drawSize - inset);
+      // BR
+      ctx.moveTo(dx + drawSize - inset - tick, dy + drawSize - inset);
+      ctx.lineTo(dx + drawSize - inset, dy + drawSize - inset);
+      ctx.lineTo(dx + drawSize - inset, dy + drawSize - inset - tick);
+      ctx.stroke();
+
+      roundedRectPath(ctx, dx + 0.7, dy + 0.7, drawSize - 1.4, drawSize - 1.4, r);
+      ctx.strokeStyle = 'rgba(220, 242, 255, 0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (style === 'chocolate') {
+      // Embossed segmented chocolate bar square with deep beveled inner slab
+      const pad = drawSize * 0.19;
+
+      // Top bevel
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx + drawSize, dy);
+      ctx.lineTo(dx + drawSize - pad, dy + pad);
+      ctx.lineTo(dx + pad, dy + pad);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 224, 200, 0.28)';
+      ctx.fill();
+
+      // Left bevel
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx + pad, dy + pad);
+      ctx.lineTo(dx + pad, dy + drawSize - pad);
+      ctx.lineTo(dx, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 224, 200, 0.14)';
+      ctx.fill();
+
+      // Right bevel
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize, dy);
+      ctx.lineTo(dx + drawSize, dy + drawSize);
+      ctx.lineTo(dx + drawSize - pad, dy + drawSize - pad);
+      ctx.lineTo(dx + drawSize - pad, dy + pad);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      ctx.fill();
+
+      // Bottom bevel
+      ctx.beginPath();
+      ctx.moveTo(dx, dy + drawSize);
+      ctx.lineTo(dx + pad, dy + drawSize - pad);
+      ctx.lineTo(dx + drawSize - pad, dy + drawSize - pad);
+      ctx.lineTo(dx + drawSize, dy + drawSize);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.fill();
+
+      // Raised cocoa center slab with glossy diagonal sheen
+      roundedRectPath(ctx, dx + pad, dy + pad, drawSize - pad * 2, drawSize - pad * 2, Math.max(1.5, r * 0.45));
+      const cg = ctx.createLinearGradient(dx + pad, dy + pad, dx + drawSize - pad, dy + drawSize - pad);
+      cg.addColorStop(0, color.light);
+      cg.addColorStop(0.32, color.hex);
+      cg.addColorStop(1, color.dark);
+      ctx.fillStyle = cg;
+      ctx.fill();
+
+      roundedRectPath(ctx, dx + 0.7, dy + 0.7, drawSize - 1.4, drawSize - 1.4, r);
+      ctx.strokeStyle = 'rgba(30, 12, 4, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
     }
   }
 
@@ -1258,15 +1670,17 @@ btnHome.addEventListener('click', () => {
   openMainMenu();
 });
 
-btnMenuTheme.addEventListener('click', () => {
-  audio.unlock();
-  state.themeOffset = ((Math.floor(state.themeOffset || 0) + 1) % THEMES.length);
-  saveState(state);
-  const nextThemeInfo = getThemeForLines(state.totalLinesCleared, state.themeOffset);
-  activeThemeIndex = nextThemeInfo.index;
-  applyTheme(nextThemeInfo.theme, false);
-  audio.pickup();
-});
+if (btnMenuTheme) {
+  btnMenuTheme.addEventListener('click', () => {
+    audio.unlock();
+    state.themeOffset = ((Math.floor(state.themeOffset || 0) + 1) % THEMES.length);
+    saveState(state);
+    const nextThemeInfo = getThemeForLines(state.totalLinesCleared, state.themeOffset);
+    activeThemeIndex = nextThemeInfo.index;
+    applyTheme(nextThemeInfo.theme, false);
+    audio.pickup();
+  });
+}
 
 btnMenuContinue.addEventListener('click', () => {
   audio.unlock();
@@ -1275,7 +1689,7 @@ btnMenuContinue.addEventListener('click', () => {
 
 btnMenuPlay.addEventListener('click', () => {
   audio.unlock();
-  if (state.score > 0 && !state.gameOver) {
+  if (state.score > 0 || state.gameOver) {
     restartGame();
   }
   closeMainMenu();
@@ -1305,9 +1719,11 @@ if (typeof ResizeObserver !== 'undefined') {
   observer.observe(canvas.parentElement);
 }
 
-function render(now) {
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
-  lastFrameTime = now;
+function render() {
+  try {
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
 
   // Smooth rolling score display
   if (displayedScore < state.score) {
@@ -1409,7 +1825,7 @@ function render(now) {
   if (previewActive) {
     ctx.save();
     ctx.fillStyle = activeTheme.monochrome
-      ? 'rgba(255, 240, 170, 0.28)'
+      ? hexToRgba(activeTheme.comboAccent, 0.28)
       : hexToRgba(dragColor.hex, 0.24);
     for (const r of previewRows) {
       const y = layout.boardY + layout.boardPad + r * layout.step - 1;
@@ -1453,7 +1869,7 @@ function render(now) {
 
   // Draw 8x8 empty cells + placed blocks
   const emptyRadius =
-    activeTheme.style === 'pixel' ? 2 :
+    ['pixel', 'origami', 'blueprint', 'mosaic'].includes(activeTheme.style) ? 2 :
     activeTheme.style === 'gummy' ? Math.max(5, layout.cellSize * 0.28) :
     Math.max(4, layout.cellSize * 0.2);
   const pulse = 0.5 + 0.5 * Math.sin(now * 0.011);
@@ -1482,20 +1898,22 @@ function render(now) {
         const key = r * BOARD_SIZE + c;
         const scale = popMap.get(key) || 1;
         const inClearLine = previewActive && (previewRows.has(r) || previewCols.has(c));
-        const highlightStroke = activeTheme.monochrome
-          ? `rgba(255, 244, 184, ${0.72 + 0.28 * pulse})`
-          : hexToRgba(dragColor.light, 0.62 + 0.35 * pulse);
+        const highlightStroke = inClearLine
+          ? (activeTheme.monochrome
+              ? hexToRgba(activeTheme.comboAccent, 0.72 + 0.28 * pulse)
+              : hexToRgba(dragColor.light, 0.62 + 0.35 * pulse))
+          : null;
         drawThemedTile(rect.x, rect.y, rect.size, getColorById(colorId, activeTheme.palette), {
           scale,
           glow: inClearLine,
-          strokeColor: inClearLine ? highlightStroke : null,
+          strokeColor: highlightStroke,
           seed: r * 8 + c,
         });
         if (inClearLine) {
           ctx.save();
           roundedRectPath(ctx, rect.x, rect.y, rect.size, rect.size, Math.max(2, rect.size * 0.2));
           ctx.fillStyle = activeTheme.monochrome
-            ? `rgba(255, 248, 200, ${0.26 + 0.2 * pulse})`
+            ? hexToRgba(activeTheme.comboAccent, 0.24 + 0.18 * pulse)
             : hexToRgba(dragColor.light, 0.22 + 0.16 * pulse);
           ctx.fill();
           ctx.restore();
@@ -1683,8 +2101,9 @@ function render(now) {
     });
     ctx.restore();
   }
-
-  requestAnimationFrame(render);
+  } finally {
+    requestAnimationFrame(render);
+  }
 }
 
 // Initial boot
