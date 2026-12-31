@@ -14,7 +14,10 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
   <div class="app-shell">
@@ -96,17 +99,25 @@
 
   <!-- Main Menu -->
   <div id="main-menu" class="menu-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <div class="menu-bg-blocks" aria-hidden="true">
+      <span class="bg-block bg-red-1"></span>
+      <span class="bg-block bg-blue-1"></span>
+      <span class="bg-block bg-black-1"></span>
+      <span class="bg-block bg-gold-1"></span>
+      <span class="bg-block bg-cyan-1"></span>
+      <span class="bg-block bg-red-2"></span>
+    </div>
     <div class="menu-card">
       <div class="menu-emblem" aria-hidden="true">
-        <span class="emblem-cell c1"></span>
-        <span class="emblem-cell c2"></span>
-        <span class="emblem-cell c3"></span>
-        <span class="emblem-cell empty"></span>
-        <span class="emblem-cell c4"></span>
-        <span class="emblem-cell c5"></span>
-        <span class="emblem-cell c6"></span>
-        <span class="emblem-cell c7"></span>
-        <span class="emblem-cell c2"></span>
+        <span class="emblem-cell m-red"></span>
+        <span class="emblem-cell m-red"></span>
+        <span class="emblem-cell m-blue"></span>
+        <span class="emblem-cell m-black"></span>
+        <span class="emblem-cell m-gold"></span>
+        <span class="emblem-cell m-blue"></span>
+        <span class="emblem-cell m-cyan"></span>
+        <span class="emblem-cell m-black"></span>
+        <span class="emblem-cell m-red"></span>
       </div>
 
       <h1 id="menu-title" class="menu-title">Boom Blocks</h1>
@@ -200,6 +211,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=8"></script>
+  <script type="module" src="./js/app.js?v=9"></script>
 </body>
 </html>
