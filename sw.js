@@ -1,17 +1,23 @@
-const CACHE_NAME = 'boom-blocks-v10';
+const CACHE_NAME = 'boom-blocks-v11';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=10',
+  './styles.css?v=11',
   './manifest.json',
-  './js/app.js?v=10',
-  './js/engine.js?v=10',
-  './js/themes.js?v=10',
-  './js/audio.js?v=10',
+  './js/app.js?v=11',
+  './js/engine.js?v=11',
+  './js/themes.js?v=11',
+  './js/audio.js?v=11',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
+  './art/unicorn-cotton-candy.jpg',
+  './art/unicorn-cloud-castle.jpg',
+  './art/unicorn-pink-pearl.jpg',
+  './art/unicorn-rainbow-meadow.jpg',
+  './art/unicorn-starlight-pony.jpg',
+  './art/unicorn-gold-alicorn.jpg',
 ];
 
 self.addEventListener('install', (event) => {

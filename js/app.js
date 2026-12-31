@@ -9,7 +9,7 @@ import {
   placePiece,
   previewPlacementClears,
   serializeState,
-} from './engine.js?v=10';
+} from './engine.js?v=11';
 import {
   LINES_PER_THEME,
   THEMES,
@@ -19,8 +19,10 @@ import {
   getThemeByIndex,
   getThemeForLines,
   isValidThemeOrder,
-} from './themes.js?v=10';
-import { createAudioAndHaptics } from './audio.js?v=10';
+} from './themes.js?v=11';
+import { createAudioAndHaptics } from './audio.js?v=11';
+
+const REVEAL_STORAGE_KEY = 'ayasunicorns.reveal.v1';
 
 const MODE_STORAGE_KEY = 'boomblocks.mode.v1';
 const MODE_CONFIG = {
@@ -225,6 +227,98 @@ let state = loadSavedState(initialBest, activeMode) || createInitialState(initia
 let { index: activeThemeIndex, theme: activeTheme } = ensureThemeDeck(state, activeMode);
 let menuThemeSelected = false;
 let lastTrailTime = 0;
+
+// Underlying unicorn photo preloader & 8x8 reveal mask state
+const artImageCache = new Map();
+
+function getThemeArtImage(theme) {
+  if (!theme || !theme.art || typeof Image === 'undefined') return null;
+  let entry = artImageCache.get(theme.art);
+  if (!entry) {
+    const img = new Image();
+    img.decoding = 'async';
+    entry = { img };
+    artImageCache.set(theme.art, entry);
+    img.src = theme.art;
+  }
+  return entry.img.complete && entry.img.naturalWidth > 0 ? entry.img : null;
+}
+
+function preloadUnicornArt() {
+  if (typeof Image === 'undefined') return;
+  for (const theme of UNICORN_THEMES) {
+    getThemeArtImage(theme);
+  }
+}
+
+function createEmptyRevealGrid() {
+  return Array.from({ length: BOARD_SIZE }, () => new Array(BOARD_SIZE).fill(false));
+}
+
+function countRevealedCells(grid) {
+  let count = 0;
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) {
+      if (grid[r][c]) count++;
+    }
+  }
+  return count;
+}
+
+function saveRevealGrid(themeId, grid) {
+  if (!themeId) return;
+  try {
+    let mask = '';
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        mask += grid[r][c] ? '1' : '0';
+      }
+    }
+    localStorage.setItem(REVEAL_STORAGE_KEY, JSON.stringify({ themeId, mask }));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function loadRevealGrid(themeId, board) {
+  const grid = createEmptyRevealGrid();
+  try {
+    const raw = localStorage.getItem(REVEAL_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.themeId === themeId && typeof parsed.mask === 'string' && parsed.mask.length === BOARD_SIZE * BOARD_SIZE) {
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            grid[r][c] = parsed.mask[r * BOARD_SIZE + c] === '1';
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore corrupt payloads.
+  }
+  if (board) {
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (board[r][c] !== 0) grid[r][c] = true;
+      }
+    }
+  }
+  return grid;
+}
+
+function resetRevealGrid(themeId) {
+  revealedGrid = createEmptyRevealGrid();
+  saveRevealGrid(themeId, revealedGrid);
+}
+
+let revealedGrid = isUnicornMode()
+  ? loadRevealGrid(activeTheme.id, state.board)
+  : createEmptyRevealGrid();
+if (isUnicornMode()) {
+  saveRevealGrid(activeTheme.id, revealedGrid);
+  preloadUnicornArt();
+}
 saveState(state, activeMode);
 
 let displayedScore = state.score;
@@ -413,6 +507,11 @@ function switchMode(nextMode) {
 
   syncModeUI();
   applyTheme(deckInfo.theme, false);
+  if (isUnicornMode()) {
+    preloadUnicornArt();
+    revealedGrid = loadRevealGrid(deckInfo.theme.id, state.board);
+    saveRevealGrid(deckInfo.theme.id, revealedGrid);
+  }
   updateHud(true);
   updateMenuContent();
   audio.pickup(isUnicornMode());
@@ -540,6 +639,9 @@ function restartGame({ keepCurrentTheme = false } = {}) {
   const nextThemeInfo = ensureThemeDeck(state, activeMode);
   activeThemeIndex = nextThemeInfo.index;
   applyTheme(nextThemeInfo.theme, false);
+  if (isUnicornMode()) {
+    resetRevealGrid(nextThemeInfo.theme.id);
+  }
 
   updateHud(true);
   updateMenuContent();
@@ -694,6 +796,7 @@ function drawThemedTile(x, y, size, color, options = {}) {
     strokeColor = null,
     style = activeTheme.style,
     seed = 0,
+    photoSlice = null,
   } = options;
 
   const drawSize = size * scale;
@@ -739,7 +842,7 @@ function drawThemedTile(x, y, size, color, options = {}) {
     ctx.shadowBlur = Math.max(10, drawSize * 0.42);
   }
 
-  // Base fill
+  // Base fill (acts as crisp vibrant frame for unicorn photo-reveal tiles)
   roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
   if (style === 'metallic') {
     const mGrad = ctx.createLinearGradient(dx, dy, dx + drawSize, dy + drawSize);
@@ -764,6 +867,57 @@ function drawThemedTile(x, y, size, color, options = {}) {
 
   if (glow) {
     ctx.shadowBlur = 0;
+  }
+
+  if (photoSlice && photoSlice.img && drawSize > 8) {
+    const inset = Math.max(2.5, drawSize * 0.12);
+    const innerSize = drawSize - inset * 2;
+    const innerR = Math.max(2, r * 0.72);
+    ctx.save();
+    roundedRectPath(ctx, dx + inset, dy + inset, innerSize, innerSize, innerR);
+    ctx.clip();
+    ctx.drawImage(
+      photoSlice.img,
+      photoSlice.sx,
+      photoSlice.sy,
+      photoSlice.sw,
+      photoSlice.sh,
+      dx + inset,
+      dy + inset,
+      innerSize,
+      innerSize
+    );
+    // Crisp crystal top highlight bar
+    const glossH = Math.max(2, innerSize * 0.15);
+    const gloss = ctx.createLinearGradient(dx, dy + inset, dx, dy + inset + glossH);
+    gloss.addColorStop(0, 'rgba(255, 255, 255, 0.48)');
+    gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(dx + inset, dy + inset, innerSize, glossH);
+    ctx.restore();
+
+    // Inner photo frame rim + tiny upper-left star glint
+    roundedRectPath(ctx, dx + inset, dy + inset, innerSize, innerSize, innerR);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    drawFourPointStar(
+      dx + inset + innerSize * 0.18,
+      dy + inset + innerSize * 0.18,
+      Math.max(2.2, drawSize * 0.085),
+      Math.max(0.9, drawSize * 0.03),
+      'rgba(255, 255, 255, 0.88)'
+    );
+
+    if (strokeColor) {
+      roundedRectPath(ctx, dx + 0.75, dy + 0.75, drawSize - 1.5, drawSize - 1.5, r);
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = activeTheme.monochrome ? 2.4 : 1.9;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
   }
 
   if (drawSize > 8) {
@@ -1879,6 +2033,18 @@ function commitPlacement(dragState, snap) {
   state = result.state;
   if (result.newBest) runHadNewBest = true;
 
+  const unicorn = isUnicornMode();
+  let newlyCompletedFullReveal = false;
+  if (unicorn) {
+    const prevRevealed = countRevealedCells(revealedGrid);
+    for (const [r, c] of result.placedCells) {
+      revealedGrid[r][c] = true;
+    }
+    const nowRevealed = countRevealedCells(revealedGrid);
+    newlyCompletedFullReveal = prevRevealed < BOARD_SIZE * BOARD_SIZE && nowRevealed === BOARD_SIZE * BOARD_SIZE;
+    saveRevealGrid(activeTheme.id, revealedGrid);
+  }
+
   // Advance through shuffled non-repeating theme deck every LINES_PER_THEME lines cleared
   const prevStep = Math.floor(prevLines / LINES_PER_THEME);
   const nextStep = Math.floor(state.totalLinesCleared / LINES_PER_THEME);
@@ -1888,6 +2054,9 @@ function commitPlacement(dragState, snap) {
     state.themePos = next.themePos;
     activeThemeIndex = next.index;
     applyTheme(next.theme, true);
+    if (unicorn) {
+      resetRevealGrid(next.theme.id);
+    }
   }
   saveState(state, activeMode);
 
@@ -1897,11 +2066,26 @@ function commitPlacement(dragState, snap) {
 
   const now = performance.now();
 
+  if (newlyCompletedFullReveal) {
+    spawnFloatingText(
+      'PICTURE REVEALED!',
+      layout.boardX + layout.boardOuter / 2,
+      layout.boardY + layout.boardOuter * 0.28,
+      '#FFE47A',
+      28,
+      1.5
+    );
+    for (let r = 0; r < BOARD_SIZE; r += 2) {
+      for (let c = 0; c < BOARD_SIZE; c += 2) {
+        spawnParticlesForCell(r, c, getColorById(((r + c) % 7) + 1, activeTheme.palette), 1.15);
+      }
+    }
+  }
+
   for (const [r, c] of result.placedCells) {
     settlePops.push({ row: r, col: c, start: now, duration: 190 });
   }
 
-  const unicorn = isUnicornMode();
   audio.place(unicorn);
 
   if (result.linesCleared > 0) {
@@ -2186,6 +2370,9 @@ if (btnMenuTheme) {
     saveState(state, activeMode);
     activeThemeIndex = next.index;
     applyTheme(next.theme, false);
+    if (isUnicornMode()) {
+      resetRevealGrid(next.theme.id);
+    }
     audio.pickup(isUnicornMode());
   });
 }
@@ -2392,7 +2579,12 @@ function render() {
     popMap.set(p.row * BOARD_SIZE + p.col, scale);
   }
 
-  // Draw 8x8 empty cells + placed blocks
+  // Draw 8x8 empty cells + placed blocks (with underlying unicorn photo reveal in Aya's Unicorns!)
+  const unicornMode = isUnicornMode();
+  const artImg = unicornMode ? getThemeArtImage(activeTheme) : null;
+  const artSrcW = artImg ? artImg.naturalWidth / BOARD_SIZE : 0;
+  const artSrcH = artImg ? artImg.naturalHeight / BOARD_SIZE : 0;
+
   const emptyRadius =
     ['pixel', 'origami', 'blueprint', 'mosaic'].includes(activeTheme.style) ? 2 :
     activeTheme.style === 'gummy' ? Math.max(5, layout.cellSize * 0.28) :
@@ -2402,31 +2594,62 @@ function render() {
   for (let r = 0; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
       const rect = getBoardCellRect(r, c);
+      const colorId = state.board[r][c];
+      const isRevealed = unicornMode && Boolean(revealedGrid[r] && revealedGrid[r][c]);
+      const photoSlice = artImg
+        ? { img: artImg, sx: c * artSrcW, sy: r * artSrcH, sw: artSrcW, sh: artSrcH }
+        : null;
+
       roundedRectPath(ctx, rect.x, rect.y, rect.size, rect.size, emptyRadius);
       ctx.fillStyle = activeTheme.cellEmpty;
       ctx.fill();
-      ctx.strokeStyle = activeTheme.cellStroke;
-      ctx.lineWidth = 1;
-      ctx.stroke();
 
-      // Subtle recessed LEGO baseplate stud ring inside empty cells
-      if (activeTheme.style === 'lego' && state.board[r][c] === 0) {
-        ctx.beginPath();
-        ctx.arc(rect.x + rect.size / 2, rect.y + rect.size / 2, rect.size * 0.22, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.075)';
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-      } else if (isUnicornMode() && state.board[r][c] === 0 && (r + c) % 2 === 0) {
-        drawFourPointStar(
-          rect.x + rect.size / 2,
-          rect.y + rect.size / 2,
-          rect.size * 0.14,
-          rect.size * 0.045,
-          'rgba(255, 232, 252, 0.16)'
+      // Revealed empty cell shows softened unicorn photo underneath a dark-plum veil
+      if (colorId === 0 && photoSlice && isRevealed) {
+        ctx.save();
+        roundedRectPath(ctx, rect.x, rect.y, rect.size, rect.size, emptyRadius);
+        ctx.clip();
+        ctx.drawImage(
+          photoSlice.img,
+          photoSlice.sx,
+          photoSlice.sy,
+          photoSlice.sw,
+          photoSlice.sh,
+          rect.x,
+          rect.y,
+          rect.size,
+          rect.size
         );
+        ctx.fillStyle = 'rgba(24, 14, 40, 0.48)';
+        ctx.fillRect(rect.x, rect.y, rect.size, rect.size);
+        ctx.restore();
+        roundedRectPath(ctx, rect.x + 0.75, rect.y + 0.75, rect.size - 1.5, rect.size - 1.5, emptyRadius);
+        ctx.strokeStyle = 'rgba(255, 224, 248, 0.26)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = activeTheme.cellStroke;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Subtle recessed LEGO baseplate stud ring or faint unicorn star inside unrevealed empty cells
+        if (activeTheme.style === 'lego' && colorId === 0) {
+          ctx.beginPath();
+          ctx.arc(rect.x + rect.size / 2, rect.y + rect.size / 2, rect.size * 0.22, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.075)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        } else if (unicornMode && colorId === 0 && (r + c) % 2 === 0) {
+          drawFourPointStar(
+            rect.x + rect.size / 2,
+            rect.y + rect.size / 2,
+            rect.size * 0.14,
+            rect.size * 0.045,
+            'rgba(255, 232, 252, 0.16)'
+          );
+        }
       }
 
-      const colorId = state.board[r][c];
       if (colorId !== 0) {
         const key = r * BOARD_SIZE + c;
         const scale = popMap.get(key) || 1;
@@ -2441,6 +2664,7 @@ function render() {
           glow: inClearLine,
           strokeColor: highlightStroke,
           seed: r * 8 + c,
+          photoSlice,
         });
         if (inClearLine) {
           ctx.save();

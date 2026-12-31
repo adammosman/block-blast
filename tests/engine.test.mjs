@@ -33,6 +33,8 @@ import {
   getThemeForLines,
   isValidThemeOrder,
 } from '../js/themes.js';
+import fs from 'node:fs';
+import path from 'node:path';
 
 function seededRng(seed = 42) {
   let s = seed >>> 0;
@@ -601,17 +603,24 @@ test('shuffled theme deck visits all 20 themes without repeats and avoids bounda
   assert.notEqual(bag2[0], lastOfBag1);
 });
 
-test('unicorn themes include 6 magical styles (4 multi, 2 mono) rotating without repeats', () => {
+test('unicorn themes include 6 magical styles (4 multi, 2 mono), unique artworks on disk, and rotate without repeats', () => {
   assert.equal(UNICORN_THEMES.length, 6);
   assert.equal(UNICORN_STYLES.length, 6);
 
   const used = new Set();
+  const usedArts = new Set();
   let mono = 0;
   let multi = 0;
+  const projectRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
   for (const theme of UNICORN_THEMES) {
     assert.ok(UNICORN_STYLES.includes(theme.style), `Invalid unicorn style ${theme.style}`);
     used.add(theme.style);
     assert.equal(theme.palette.length, 7);
+    assert.equal(typeof theme.art, 'string', `Missing art path for ${theme.id}`);
+    assert.ok(!usedArts.has(theme.art), `Duplicate art path ${theme.art}`);
+    usedArts.add(theme.art);
+    const fullArtPath = path.join(projectRoot, theme.art.replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(fullArtPath), `Missing unicorn art file: ${fullArtPath}`);
     const uniqueHexes = new Set(theme.palette.map((c) => c.hex));
     if (theme.monochrome) {
       mono++;
