@@ -1,14 +1,14 @@
-const CACHE_NAME = 'boom-blocks-v9';
+const CACHE_NAME = 'boom-blocks-v10';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=9',
+  './styles.css?v=10',
   './manifest.json',
-  './js/app.js?v=9',
-  './js/engine.js?v=9',
-  './js/themes.js?v=9',
-  './js/audio.js?v=9',
+  './js/app.js?v=10',
+  './js/engine.js?v=10',
+  './js/themes.js?v=10',
+  './js/audio.js?v=10',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -50,7 +50,6 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Cache Google Fonts files cache-first for offline cursive title rendering
   if (url.origin === 'https://fonts.gstatic.com') {
     event.respondWith(
       caches.match(request).then((cached) => {
@@ -67,7 +66,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with cache fallback for Google Fonts CSS
   if (url.origin === 'https://fonts.googleapis.com') {
     event.respondWith(
       fetch(request)
@@ -85,8 +83,6 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Network-first with HTTP cache revalidation and offline cache fallback so updates
-  // on GitHub Pages arrive atomically while remaining 100% playable offline.
   event.respondWith(
     fetch(request, { cache: 'no-cache' })
       .then((response) => {

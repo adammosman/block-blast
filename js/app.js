@@ -9,21 +9,34 @@ import {
   placePiece,
   previewPlacementClears,
   serializeState,
-} from './engine.js?v=9';
+} from './engine.js?v=10';
 import {
   LINES_PER_THEME,
   THEMES,
+  UNICORN_THEMES,
   advanceThemeDeck,
   createShuffledThemeOrder,
   getThemeByIndex,
   getThemeForLines,
   isValidThemeOrder,
-} from './themes.js?v=9';
-import { createAudioAndHaptics } from './audio.js?v=9';
+} from './themes.js?v=10';
+import { createAudioAndHaptics } from './audio.js?v=10';
 
-const STORAGE_KEY = 'zacksblocks.state.v1';
-const LEGACY_STORAGE_KEY = 'blockblast.state.v1';
-const BEST_STORAGE_KEY = 'zacksblocks.best.v1';
+const MODE_STORAGE_KEY = 'boomblocks.mode.v1';
+const MODE_CONFIG = {
+  boom: {
+    title: 'Boom Blocks',
+    stateKey: 'zacksblocks.state.v1',
+    legacyKey: 'blockblast.state.v1',
+    bestKey: 'zacksblocks.best.v1',
+  },
+  unicorn: {
+    title: "Aya's Unicorns",
+    stateKey: 'ayasunicorns.state.v1',
+    legacyKey: null,
+    bestKey: 'ayasunicorns.best.v1',
+  },
+};
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -59,15 +72,42 @@ function hexToRgba(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function loadStoredBestScore() {
+function loadStoredMode() {
+  try {
+    const raw = localStorage.getItem(MODE_STORAGE_KEY);
+    return raw === 'unicorn' ? 'unicorn' : 'boom';
+  } catch {
+    return 'boom';
+  }
+}
+
+function saveStoredMode(mode) {
+  try {
+    localStorage.setItem(MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function getThemeList(mode = activeMode) {
+  return mode === 'unicorn' ? UNICORN_THEMES : THEMES;
+}
+
+function isUnicornMode() {
+  return activeMode === 'unicorn';
+}
+
+function loadStoredBestScore(mode = activeMode) {
+  const cfg = MODE_CONFIG[mode];
   let best = 0;
   try {
-    const rawBest = parseInt(localStorage.getItem(BEST_STORAGE_KEY) || '0', 10);
+    const rawBest = parseInt(localStorage.getItem(cfg.bestKey) || '0', 10);
     if (Number.isFinite(rawBest) && rawBest > best) best = rawBest;
   } catch {
     // Ignore storage errors.
   }
-  for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+  const keys = cfg.legacyKey ? [cfg.stateKey, cfg.legacyKey] : [cfg.stateKey];
+  for (const key of keys) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
@@ -82,16 +122,19 @@ function loadStoredBestScore() {
   return best;
 }
 
-function saveBestScore(best) {
+function saveBestScore(best, mode = activeMode) {
+  const cfg = MODE_CONFIG[mode];
   try {
-    localStorage.setItem(BEST_STORAGE_KEY, String(Math.max(0, Math.floor(best || 0))));
+    localStorage.setItem(cfg.bestKey, String(Math.max(0, Math.floor(best || 0))));
   } catch {
     // Ignore storage errors.
   }
 }
 
-function loadSavedState(fallbackBest) {
-  for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
+function loadSavedState(fallbackBest, mode = activeMode) {
+  const cfg = MODE_CONFIG[mode];
+  const keys = cfg.legacyKey ? [cfg.stateKey, cfg.legacyKey] : [cfg.stateKey];
+  for (const key of keys) {
     try {
       const raw = localStorage.getItem(key);
       const parsed = deserializeState(raw);
@@ -106,11 +149,12 @@ function loadSavedState(fallbackBest) {
   return null;
 }
 
-function saveState(state) {
+function saveState(targetState, mode = activeMode) {
+  const cfg = MODE_CONFIG[mode];
   try {
-    const raw = serializeState(state);
-    if (raw) localStorage.setItem(STORAGE_KEY, raw);
-    saveBestScore(state.bestScore);
+    const raw = serializeState(targetState);
+    if (raw) localStorage.setItem(cfg.stateKey, raw);
+    saveBestScore(targetState.bestScore, mode);
   } catch {
     // Ignore storage quota or private browsing errors.
   }
@@ -136,6 +180,9 @@ const themeToastKicker = document.getElementById('theme-toast-kicker');
 const themeToastName = document.getElementById('theme-toast-name');
 
 const mainMenu = document.getElementById('main-menu');
+const menuTitle = document.getElementById('menu-title');
+const btnModeBoom = document.getElementById('btn-mode-boom');
+const btnModeUnicorn = document.getElementById('btn-mode-unicorn');
 const menuBestScore = document.getElementById('menu-best-score');
 const btnMenuTheme = document.getElementById('btn-menu-theme') || document.querySelector('.menu-theme-pill');
 const menuThemeName = document.getElementById('menu-theme-name');
@@ -157,25 +204,28 @@ const btnConfirmRestart = document.getElementById('btn-confirm-restart');
 
 const audio = createAudioAndHaptics();
 
-function ensureThemeDeck(targetState) {
-  if (!isValidThemeOrder(targetState.themeOrder)) {
+function ensureThemeDeck(targetState, mode = activeMode) {
+  const list = getThemeList(mode);
+  if (!isValidThemeOrder(targetState.themeOrder, list)) {
     const opts = targetState.score > 0
-      ? { firstIndex: getThemeForLines(targetState.totalLinesCleared, targetState.themeOffset).index }
+      ? { firstIndex: getThemeForLines(targetState.totalLinesCleared, targetState.themeOffset, list).index }
       : {};
-    targetState.themeOrder = createShuffledThemeOrder(Math.random, opts);
+    targetState.themeOrder = createShuffledThemeOrder(Math.random, opts, list);
     targetState.themePos = 0;
-  } else if (!Number.isInteger(targetState.themePos) || targetState.themePos < 0 || targetState.themePos >= THEMES.length) {
+  } else if (!Number.isInteger(targetState.themePos) || targetState.themePos < 0 || targetState.themePos >= list.length) {
     targetState.themePos = 0;
   }
   const index = targetState.themeOrder[targetState.themePos];
-  return { index, theme: getThemeByIndex(index) };
+  return { index, theme: getThemeByIndex(index, list) };
 }
 
-const initialBest = loadStoredBestScore();
-let state = loadSavedState(initialBest) || createInitialState(initialBest);
-let { index: activeThemeIndex, theme: activeTheme } = ensureThemeDeck(state);
+let activeMode = loadStoredMode();
+const initialBest = loadStoredBestScore(activeMode);
+let state = loadSavedState(initialBest, activeMode) || createInitialState(initialBest);
+let { index: activeThemeIndex, theme: activeTheme } = ensureThemeDeck(state, activeMode);
 let menuThemeSelected = false;
-saveState(state);
+let lastTrailTime = 0;
+saveState(state, activeMode);
 
 let displayedScore = state.score;
 let runHadNewBest = false;
@@ -311,6 +361,63 @@ function closeMainMenu() {
   startTrayEntrance();
 }
 
+function syncModeUI() {
+  const unicorn = isUnicornMode();
+  const cfg = MODE_CONFIG[activeMode];
+  if (document.body && document.body.classList) {
+    document.body.classList.toggle('mode-unicorn', unicorn);
+  }
+  if (menuTitle) {
+    menuTitle.textContent = cfg.title;
+  }
+  if (typeof document.title === 'string') {
+    document.title = cfg.title;
+  }
+  if (canvas) {
+    canvas.setAttribute('aria-label', `${cfg.title} game board`);
+  }
+  if (btnModeBoom) {
+    btnModeBoom.classList.toggle('active', !unicorn);
+    btnModeBoom.setAttribute('aria-selected', String(!unicorn));
+  }
+  if (btnModeUnicorn) {
+    btnModeUnicorn.classList.toggle('active', unicorn);
+    btnModeUnicorn.setAttribute('aria-selected', String(unicorn));
+  }
+}
+
+function switchMode(nextMode) {
+  if (nextMode !== 'boom' && nextMode !== 'unicorn') return;
+  if (nextMode === activeMode) return;
+
+  saveState(state, activeMode);
+  drag = null;
+  returnAnim = null;
+  particles.length = 0;
+  clearFlashes.length = 0;
+  settlePops.length = 0;
+  floatTexts.length = 0;
+  shakeTime = 0;
+  comboPulse = 0;
+  themePulse = 0;
+  runHadNewBest = false;
+  menuThemeSelected = false;
+
+  activeMode = nextMode;
+  saveStoredMode(activeMode);
+  const best = loadStoredBestScore(activeMode);
+  state = loadSavedState(best, activeMode) || createInitialState(best);
+  const deckInfo = ensureThemeDeck(state, activeMode);
+  activeThemeIndex = deckInfo.index;
+  saveState(state, activeMode);
+
+  syncModeUI();
+  applyTheme(deckInfo.theme, false);
+  updateHud(true);
+  updateMenuContent();
+  audio.pickup(isUnicornMode());
+}
+
 function updateHud(immediateScore = false) {
   if (immediateScore) {
     displayedScore = state.score;
@@ -325,7 +432,15 @@ function updateHud(immediateScore = false) {
     elComboPill.classList.toggle('is-combo', isCombo);
     elComboPill.classList.toggle('is-mega', state.combo >= 4);
 
-    if (state.combo === 1) {
+    if (isUnicornMode()) {
+      if (state.combo === 1) {
+        elComboLabel.textContent = '✨ SPARKLE';
+      } else if (state.combo >= 4) {
+        elComboLabel.textContent = `🦄 UNICORN ×${state.combo}`;
+      } else {
+        elComboLabel.textContent = `🦄 MAGIC ×${state.combo}`;
+      }
+    } else if (state.combo === 1) {
       elComboLabel.textContent = 'STREAK';
     } else if (state.combo >= 4) {
       elComboLabel.textContent = `MEGA ×${state.combo}`;
@@ -410,17 +525,19 @@ function restartGame({ keepCurrentTheme = false } = {}) {
   runHadNewBest = false;
   lastComboShown = 0;
 
-  const best = Math.max(state.bestScore, loadStoredBestScore());
+  const list = getThemeList();
+  const best = Math.max(state.bestScore, loadStoredBestScore(activeMode));
   const prevThemeIndex = activeThemeIndex;
   state = createInitialState(best);
   state.themeOrder = createShuffledThemeOrder(
     Math.random,
-    keepCurrentTheme ? { firstIndex: prevThemeIndex } : { avoidFirstIndex: prevThemeIndex }
+    keepCurrentTheme ? { firstIndex: prevThemeIndex } : { avoidFirstIndex: prevThemeIndex },
+    list
   );
   state.themePos = 0;
-  saveState(state);
+  saveState(state, activeMode);
 
-  const nextThemeInfo = ensureThemeDeck(state);
+  const nextThemeInfo = ensureThemeDeck(state, activeMode);
   activeThemeIndex = nextThemeInfo.index;
   applyTheme(nextThemeInfo.theme, false);
 
@@ -512,6 +629,62 @@ function getBoardCellRect(row, col) {
   };
 }
 
+function drawFourPointStar(cx, cy, outerR, innerR, color) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rad = i % 2 === 0 ? outerR : innerR;
+    const angle = (Math.PI / 4) * i - Math.PI / 2;
+    const x = cx + Math.cos(angle) * rad;
+    const y = cy + Math.sin(angle) * rad;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function drawHeart(cx, cy, size, color) {
+  const s = size * 0.5;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + s * 0.85);
+  ctx.bezierCurveTo(cx - s * 1.15, cy + s * 0.1, cx - s * 1.1, cy - s * 0.95, cx, cy - s * 0.35);
+  ctx.bezierCurveTo(cx + s * 1.1, cy - s * 0.95, cx + s * 1.15, cy + s * 0.1, cx, cy + s * 0.85);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function drawMiniHorn(cx, baseY, hornW, hornH) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, baseY - hornH);
+  ctx.lineTo(cx + hornW * 0.5, baseY);
+  ctx.lineTo(cx - hornW * 0.5, baseY);
+  ctx.closePath();
+  const hg = ctx.createLinearGradient(cx, baseY - hornH, cx, baseY);
+  hg.addColorStop(0, '#FFF8C4');
+  hg.addColorStop(0.55, '#FFD166');
+  hg.addColorStop(1, '#E09000');
+  ctx.fillStyle = hg;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(180, 105, 0, 0.7)';
+  ctx.lineWidth = Math.max(0.7, hornW * 0.1);
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Spiral shimmer stripes
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.lineWidth = Math.max(0.7, hornW * 0.08);
+  ctx.beginPath();
+  ctx.moveTo(cx - hornW * 0.22, baseY - hornH * 0.42);
+  ctx.lineTo(cx + hornW * 0.2, baseY - hornH * 0.52);
+  ctx.moveTo(cx - hornW * 0.32, baseY - hornH * 0.18);
+  ctx.lineTo(cx + hornW * 0.32, baseY - hornH * 0.28);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawThemedTile(x, y, size, color, options = {}) {
   const {
     alpha = 1,
@@ -530,6 +703,12 @@ function drawThemedTile(x, y, size, color, options = {}) {
 
   const radiusRatio =
     style === 'gummy' ? 0.36 :
+    style === 'unicorn-candy' ? 0.3 :
+    style === 'unicorn-pearl' ? 0.3 :
+    style === 'unicorn-crystal' ? 0.24 :
+    style === 'unicorn-rainbow' ? 0.26 :
+    style === 'unicorn-glitter' ? 0.28 :
+    style === 'unicorn-gold' ? 0.22 :
     style === 'ceramic' ? 0.28 :
     style === 'pixel' ? 0.04 :
     style === 'origami' ? 0.08 :
@@ -1278,6 +1457,240 @@ function drawThemedTile(x, y, size, color, options = {}) {
       ctx.strokeStyle = 'rgba(30, 12, 4, 0.42)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
+    } else if (style === 'unicorn-candy') {
+      // Kawaii pastel unicorn face block with golden spiral horn, ears, cute eyes & rosy blush!
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      // Soft inner white cloud glow
+      const glowG = ctx.createRadialGradient(
+        dx + drawSize * 0.5, dy + drawSize * 0.58, drawSize * 0.05,
+        dx + drawSize * 0.5, dy + drawSize * 0.56, drawSize * 0.55
+      );
+      glowG.addColorStop(0, 'rgba(255, 255, 255, 0.48)');
+      glowG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glowG;
+      ctx.fillRect(dx, dy, drawSize, drawSize);
+
+      // Cute white ears behind horn
+      const earY = dy + drawSize * 0.36;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.22, earY);
+      ctx.lineTo(dx + drawSize * 0.17, dy + drawSize * 0.15);
+      ctx.lineTo(dx + drawSize * 0.35, dy + drawSize * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.78, earY);
+      ctx.lineTo(dx + drawSize * 0.83, dy + drawSize * 0.15);
+      ctx.lineTo(dx + drawSize * 0.65, dy + drawSize * 0.28);
+      ctx.closePath();
+      ctx.fill();
+
+      // Pink inner ear triangles
+      ctx.fillStyle = '#FF9CD2';
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.24, earY - 1);
+      ctx.lineTo(dx + drawSize * 0.2, dy + drawSize * 0.2);
+      ctx.lineTo(dx + drawSize * 0.31, dy + drawSize * 0.29);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(dx + drawSize * 0.76, earY - 1);
+      ctx.lineTo(dx + drawSize * 0.8, dy + drawSize * 0.2);
+      ctx.lineTo(dx + drawSize * 0.69, dy + drawSize * 0.29);
+      ctx.closePath();
+      ctx.fill();
+
+      // Golden horn right on top center
+      drawMiniHorn(dx + drawSize * 0.5, dy + drawSize * 0.38, drawSize * 0.19, drawSize * 0.31);
+
+      // Little white unicorn snout/face oval
+      ctx.beginPath();
+      ctx.ellipse(dx + drawSize * 0.5, dy + drawSize * 0.62, drawSize * 0.32, drawSize * 0.26, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fill();
+
+      if (drawSize >= 20) {
+        // Glossy kawaii eyes with white catchlights
+        const eyeR = Math.max(1.2, drawSize * 0.056);
+        const eyeY = dy + drawSize * 0.58;
+        ctx.fillStyle = '#361A47';
+        ctx.beginPath();
+        ctx.arc(dx + drawSize * 0.38, eyeY, eyeR, 0, Math.PI * 2);
+        ctx.arc(dx + drawSize * 0.62, eyeY, eyeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(dx + drawSize * 0.395, eyeY - eyeR * 0.34, eyeR * 0.38, 0, Math.PI * 2);
+        ctx.arc(dx + drawSize * 0.635, eyeY - eyeR * 0.34, eyeR * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rosy blush cheeks
+        ctx.fillStyle = 'rgba(255, 118, 184, 0.62)';
+        ctx.beginPath();
+        ctx.ellipse(dx + drawSize * 0.29, dy + drawSize * 0.66, drawSize * 0.072, drawSize * 0.04, 0, 0, Math.PI * 2);
+        ctx.ellipse(dx + drawSize * 0.71, dy + drawSize * 0.66, drawSize * 0.072, drawSize * 0.04, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tiny sweet smile
+        ctx.strokeStyle = '#C94292';
+        ctx.lineWidth = Math.max(1, drawSize * 0.032);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(dx + drawSize * 0.45, dy + drawSize * 0.68);
+        ctx.quadraticCurveTo(dx + drawSize * 0.5, dy + drawSize * 0.73, dx + drawSize * 0.55, dy + drawSize * 0.68);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.8, dy + 0.8, drawSize - 1.6, drawSize - 1.6, r);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (style === 'unicorn-crystal') {
+      // Iridescent pastel crystal with golden unicorn horn & twinkling 4-point star
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const iri = ctx.createLinearGradient(dx, dy, dx + drawSize, dy + drawSize);
+      iri.addColorStop(0, 'rgba(255, 255, 255, 0.46)');
+      iri.addColorStop(0.35, 'rgba(255, 160, 224, 0.22)');
+      iri.addColorStop(0.7, 'rgba(130, 224, 255, 0.26)');
+      iri.addColorStop(1, 'rgba(255, 232, 130, 0.3)');
+      ctx.fillStyle = iri;
+      ctx.fillRect(dx, dy, drawSize, drawSize);
+
+      drawMiniHorn(dx + drawSize * 0.5, dy + drawSize * 0.76, drawSize * 0.28, drawSize * 0.56);
+      drawFourPointStar(dx + drawSize * 0.26, dy + drawSize * 0.28, drawSize * 0.13, drawSize * 0.045, '#FFFFFF');
+      drawFourPointStar(dx + drawSize * 0.76, dy + drawSize * 0.34, drawSize * 0.085, drawSize * 0.03, '#FFF6B8');
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.8, dy + 0.8, drawSize - 1.6, drawSize - 1.6, r);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    } else if (style === 'unicorn-pearl') {
+      // Pearlescent unicorn pink glaze with glowing iridescent sheen, tiny horn & star
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const pearl = ctx.createRadialGradient(
+        dx + drawSize * 0.34, dy + drawSize * 0.28, drawSize * 0.04,
+        dx + drawSize * 0.5, dy + drawSize * 0.5, drawSize * 0.76
+      );
+      pearl.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+      pearl.addColorStop(0.38, 'rgba(255, 222, 245, 0.22)');
+      pearl.addColorStop(0.72, 'rgba(180, 228, 255, 0.24)');
+      pearl.addColorStop(1, 'rgba(204, 72, 145, 0.22)');
+      ctx.fillStyle = pearl;
+      ctx.fillRect(dx, dy, drawSize, drawSize);
+
+      drawMiniHorn(dx + drawSize * 0.5, dy + drawSize * 0.72, drawSize * 0.25, drawSize * 0.48);
+      drawFourPointStar(dx + drawSize * 0.73, dy + drawSize * 0.27, drawSize * 0.12, drawSize * 0.04, '#FFF8C4');
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.8, dy + 0.8, drawSize - 1.6, drawSize - 1.6, r);
+      ctx.strokeStyle = 'rgba(255, 245, 252, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (style === 'unicorn-rainbow') {
+      // Soft diagonal pastel rainbow stripes across tile + star sparkle
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const stripes = ['#FF7BB5', '#FFD166', '#6EE7B7', '#60C5FF', '#B794F6'];
+      const stripeW = drawSize * 0.28;
+      ctx.globalAlpha = alpha * 0.42;
+      ctx.translate(dx + drawSize / 2, dy + drawSize / 2);
+      ctx.rotate(-0.68);
+      for (let i = -3; i <= 3; i++) {
+        ctx.fillStyle = stripes[((i + 10) % stripes.length)];
+        ctx.fillRect(-drawSize, i * stripeW - stripeW * 0.5, drawSize * 2, stripeW);
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      drawFourPointStar(dx + drawSize * 0.5, dy + drawSize * 0.5, drawSize * 0.22, drawSize * 0.075, 'rgba(255, 255, 255, 0.92)');
+      drawFourPointStar(dx + drawSize * 0.26, dy + drawSize * 0.26, drawSize * 0.09, drawSize * 0.03, '#FFF8B8');
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.8, dy + 0.8, drawSize - 1.6, drawSize - 1.6, r);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    } else if (style === 'unicorn-glitter') {
+      // Shimmering stardust glitter speckles + glowing centered 4-point star
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const dustColors = ['#FFFFFF', '#FFF4A3', '#FFC2EA', '#B3F5FF'];
+      for (let i = 0; i < 9; i++) {
+        const h1 = ((seed * 17 + i * 31 + 5) % 19) / 19;
+        const h2 = ((seed * 23 + i * 13 + 9) % 19) / 19;
+        const gx = dx + drawSize * (0.12 + h1 * 0.76);
+        const gy = dy + drawSize * (0.12 + h2 * 0.76);
+        ctx.fillStyle = dustColors[(i + seed) % dustColors.length];
+        ctx.beginPath();
+        ctx.arc(gx, gy, Math.max(0.9, drawSize * (i % 3 === 0 ? 0.044 : 0.028)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      drawFourPointStar(dx + drawSize * 0.5, dy + drawSize * 0.5, drawSize * 0.25, drawSize * 0.085, '#FFFFFF');
+      drawFourPointStar(dx + drawSize * 0.5, dy + drawSize * 0.5, drawSize * 0.14, drawSize * 0.045, '#FFF29C');
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.8, dy + 0.8, drawSize - 1.6, drawSize - 1.6, r);
+      ctx.strokeStyle = 'rgba(255, 240, 255, 0.62)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    } else if (style === 'unicorn-gold') {
+      // Shimmering alicorn gold tile with delicate angel wings + star emblem
+      ctx.save();
+      roundedRectPath(ctx, dx, dy, drawSize, drawSize, r);
+      ctx.clip();
+
+      const sheen = ctx.createLinearGradient(dx, dy, dx + drawSize, dy + drawSize);
+      sheen.addColorStop(0, 'rgba(255, 248, 200, 0.55)');
+      sheen.addColorStop(0.5, 'rgba(255, 168, 214, 0.22)');
+      sheen.addColorStop(1, 'rgba(180, 120, 0, 0.28)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(dx, dy, drawSize, drawSize);
+
+      // Stylized white alicorn wings flanking center star
+      const cx = dx + drawSize * 0.5;
+      const cy = dy + drawSize * 0.52;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      // Left wing
+      ctx.beginPath();
+      ctx.moveTo(cx - drawSize * 0.08, cy + drawSize * 0.04);
+      ctx.quadraticCurveTo(dx + drawSize * 0.12, cy - drawSize * 0.22, dx + drawSize * 0.14, cy + drawSize * 0.02);
+      ctx.quadraticCurveTo(dx + drawSize * 0.22, cy + drawSize * 0.18, cx - drawSize * 0.08, cy + drawSize * 0.08);
+      ctx.closePath();
+      ctx.fill();
+      // Right wing
+      ctx.beginPath();
+      ctx.moveTo(cx + drawSize * 0.08, cy + drawSize * 0.04);
+      ctx.quadraticCurveTo(dx + drawSize * 0.88, cy - drawSize * 0.22, dx + drawSize * 0.86, cy + drawSize * 0.02);
+      ctx.quadraticCurveTo(dx + drawSize * 0.78, cy + drawSize * 0.18, cx + drawSize * 0.08, cy + drawSize * 0.08);
+      ctx.closePath();
+      ctx.fill();
+
+      drawFourPointStar(cx, cy - drawSize * 0.03, drawSize * 0.18, drawSize * 0.06, '#FFFFFF');
+      ctx.restore();
+
+      roundedRectPath(ctx, dx + 0.8, dy + 0.8, drawSize - 1.6, drawSize - 1.6, r);
+      ctx.strokeStyle = 'rgba(255, 244, 196, 0.82)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
     }
   }
 
@@ -1380,25 +1793,46 @@ function spawnParticlesForCell(row, col, color, strength = 1) {
   const rect = getBoardCellRect(row, col);
   const cx = rect.x + rect.size / 2;
   const cy = rect.y + rect.size / 2;
+  const unicorn = isUnicornMode();
   const count = Math.round((4 + Math.random() * 2) * Math.min(1.5, strength));
+  const rainbowColors = ['#FF6EB5', '#FFD166', '#6EE7B7', '#60C5FF', '#B794F6', '#FFFFFF'];
 
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
     const speed = (70 + Math.random() * 175) * strength;
-    const size = Math.max(4, rect.size * (0.14 + Math.random() * 0.17));
+    const size = Math.max(4, rect.size * (unicorn ? 0.18 + Math.random() * 0.18 : 0.14 + Math.random() * 0.17));
+    const pShape = unicorn ? (i % 3 === 0 ? 'heart' : 'star') : 'square';
     particles.push({
       x: cx + (Math.random() - 0.5) * rect.size * 0.5,
       y: cy + (Math.random() - 0.5) * rect.size * 0.5,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed - 70 * strength,
       size,
+      shape: pShape,
       rotation: Math.random() * Math.PI,
       vRot: (Math.random() - 0.5) * 9,
-      color: i % 3 === 0 ? color.light : color.hex,
+      color: unicorn ? rainbowColors[(i + row + col) % rainbowColors.length] : (i % 3 === 0 ? color.light : color.hex),
       life: 0,
-      maxLife: 0.44 + Math.random() * 0.3,
+      maxLife: 0.48 + Math.random() * 0.34,
     });
   }
+}
+
+function spawnDragSparkle(x, y) {
+  const colors = ['#FF74C2', '#FFD859', '#67E8F9', '#C084FC', '#FFFFFF'];
+  particles.push({
+    x: x + (Math.random() - 0.5) * layout.cellSize * 0.85,
+    y: y + (Math.random() - 0.5) * layout.cellSize * 0.85,
+    vx: (Math.random() - 0.5) * 32,
+    vy: -18 - Math.random() * 28,
+    size: 7 + Math.random() * 6,
+    shape: Math.random() < 0.25 ? 'heart' : 'star',
+    rotation: Math.random() * Math.PI,
+    vRot: (Math.random() - 0.5) * 5,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    life: 0,
+    maxLife: 0.36 + Math.random() * 0.2,
+  });
 }
 
 function spawnFloatingText(text, x, y, color, fontSize, maxLife = 0.92, stroke = 'rgba(20, 26, 40, 0.85)') {
@@ -1449,13 +1883,13 @@ function commitPlacement(dragState, snap) {
   const prevStep = Math.floor(prevLines / LINES_PER_THEME);
   const nextStep = Math.floor(state.totalLinesCleared / LINES_PER_THEME);
   if (nextStep > prevStep) {
-    const next = advanceThemeDeck(state.themeOrder, state.themePos, nextStep - prevStep);
+    const next = advanceThemeDeck(state.themeOrder, state.themePos, nextStep - prevStep, Math.random, getThemeList());
     state.themeOrder = next.themeOrder;
     state.themePos = next.themePos;
     activeThemeIndex = next.index;
     applyTheme(next.theme, true);
   }
-  saveState(state);
+  saveState(state, activeMode);
 
   updateHud(false);
   updateMenuContent();
@@ -1467,13 +1901,15 @@ function commitPlacement(dragState, snap) {
     settlePops.push({ row: r, col: c, start: now, duration: 190 });
   }
 
-  audio.place();
+  const unicorn = isUnicornMode();
+  audio.place(unicorn);
 
   if (result.linesCleared > 0) {
     audio.clear({
       linesCleared: result.linesCleared,
       combo: result.combo,
       isAllClear: result.isAllClear,
+      magical: unicorn,
     });
 
     const isCombo = result.combo >= 2;
@@ -1514,23 +1950,44 @@ function commitPlacement(dragState, snap) {
     const clearColor = getColorById(result.colorId, activeTheme.palette).light;
     spawnFloatingText(`+${result.pointsEarned}`, originCenter.x, textY, '#FFFFFF', isCombo ? 30 : 26, 0.98);
 
-    if (result.isAllClear) {
-      spawnFloatingText('ALL CLEAR!', boardCenterX, boardCenterY, '#FFD84D', 32, 1.4);
-    } else if (result.linesCleared >= 4) {
-      spawnFloatingText('QUAD!', originCenter.x, textY - 34, '#FFD84D', 24, 1.15);
-    } else if (result.linesCleared === 3) {
-      spawnFloatingText('TRIPLE!', originCenter.x, textY - 34, '#FFD84D', 23, 1.1);
-    } else if (result.linesCleared === 2) {
-      spawnFloatingText('DOUBLE!', originCenter.x, textY - 32, clearColor, 21, 1.02);
-    }
+    if (unicorn) {
+      if (result.isAllClear) {
+        spawnFloatingText('UNICORN MIRACLE!', boardCenterX, boardCenterY, '#FFE47A', 30, 1.45);
+      } else if (result.linesCleared >= 4) {
+        spawnFloatingText('SUPER UNICORN!', originCenter.x, textY - 34, '#FFE47A', 24, 1.18);
+      } else if (result.linesCleared === 3) {
+        spawnFloatingText('UNICORN MAGIC!', originCenter.x, textY - 34, '#FF9CE3', 23, 1.12);
+      } else if (result.linesCleared === 2) {
+        spawnFloatingText('SPARKLE!', originCenter.x, textY - 32, '#B3F5FF', 22, 1.05);
+      }
 
-    if (isCombo) {
-      const comboBanner =
-        result.combo >= 5 ? `UNSTOPPABLE ×${result.combo}!` :
-        result.combo >= 4 ? `MEGA COMBO ×${result.combo}!` :
-        `COMBO ×${result.combo}!`;
-      const bannerSize = result.combo >= 4 ? 32 : 29;
-      spawnFloatingText(comboBanner, boardCenterX, boardCenterY - (result.isAllClear ? 38 : 0), '#FFE159', bannerSize, 1.25);
+      if (isCombo) {
+        const uniBanner =
+          result.combo >= 4 ? `RAINBOW LEGEND ×${result.combo}!` :
+          result.combo === 3 ? `MAGICAL ×${result.combo}!` :
+          `UNICORN ×${result.combo}!`;
+        const bannerSize = result.combo >= 4 ? 27 : 29;
+        spawnFloatingText(uniBanner, boardCenterX, boardCenterY - (result.isAllClear ? 38 : 0), '#FFE4F7', bannerSize, 1.28);
+      }
+    } else {
+      if (result.isAllClear) {
+        spawnFloatingText('ALL CLEAR!', boardCenterX, boardCenterY, '#FFD84D', 32, 1.4);
+      } else if (result.linesCleared >= 4) {
+        spawnFloatingText('QUAD!', originCenter.x, textY - 34, '#FFD84D', 24, 1.15);
+      } else if (result.linesCleared === 3) {
+        spawnFloatingText('TRIPLE!', originCenter.x, textY - 34, '#FFD84D', 23, 1.1);
+      } else if (result.linesCleared === 2) {
+        spawnFloatingText('DOUBLE!', originCenter.x, textY - 32, clearColor, 21, 1.02);
+      }
+
+      if (isCombo) {
+        const comboBanner =
+          result.combo >= 5 ? `UNSTOPPABLE ×${result.combo}!` :
+          result.combo >= 4 ? `MEGA COMBO ×${result.combo}!` :
+          `COMBO ×${result.combo}!`;
+        const bannerSize = result.combo >= 4 ? 32 : 29;
+        spawnFloatingText(comboBanner, boardCenterX, boardCenterY - (result.isAllClear ? 38 : 0), '#FFE159', bannerSize, 1.25);
+      }
     }
   }
 
@@ -1612,7 +2069,7 @@ function handlePointerDown(event) {
     lastSnapKey: snap ? `${snap.row},${snap.col}` : null,
   };
 
-  audio.pickup();
+  audio.pickup(isUnicornMode());
 }
 
 function handlePointerMove(event) {
@@ -1625,6 +2082,14 @@ function handlePointerMove(event) {
   drag.targetY = pt.y - liftY;
   drag.x = drag.targetX;
   drag.y = drag.targetY;
+
+  if (isUnicornMode()) {
+    const tNow = performance.now();
+    if (tNow - lastTrailTime >= 32) {
+      lastTrailTime = tNow;
+      spawnDragSparkle(drag.x, drag.y);
+    }
+  }
 
   const snap = findSnapPlacement(drag.piece, drag.x, drag.y);
   const key = snap ? `${snap.row},${snap.col}` : null;
@@ -1697,17 +2162,31 @@ btnHome.addEventListener('click', () => {
   openMainMenu();
 });
 
+if (btnModeBoom) {
+  btnModeBoom.addEventListener('click', () => {
+    audio.unlock();
+    switchMode('boom');
+  });
+}
+
+if (btnModeUnicorn) {
+  btnModeUnicorn.addEventListener('click', () => {
+    audio.unlock();
+    switchMode('unicorn');
+  });
+}
+
 if (btnMenuTheme) {
   btnMenuTheme.addEventListener('click', () => {
     audio.unlock();
-    const next = advanceThemeDeck(state.themeOrder, state.themePos, 1);
+    const next = advanceThemeDeck(state.themeOrder, state.themePos, 1, Math.random, getThemeList());
     state.themeOrder = next.themeOrder;
     state.themePos = next.themePos;
     menuThemeSelected = true;
-    saveState(state);
+    saveState(state, activeMode);
     activeThemeIndex = next.index;
     applyTheme(next.theme, false);
-    audio.pickup();
+    audio.pickup(isUnicornMode());
   });
 }
 
@@ -1810,10 +2289,24 @@ function render() {
   ctx.fill();
   ctx.restore();
 
-  // Board border + animated combo/theme glow ring
+  // Board border + animated unicorn rainbow rim / combo / theme glow ring
   roundedRectPath(ctx, layout.boardX, layout.boardY, layout.boardOuter, layout.boardOuter, frameRadius);
-  ctx.strokeStyle = activeTheme.boardStroke;
-  ctx.lineWidth = 1.5;
+  if (isUnicornMode()) {
+    const rb = ctx.createLinearGradient(
+      layout.boardX, layout.boardY,
+      layout.boardX + layout.boardOuter, layout.boardY + layout.boardOuter
+    );
+    rb.addColorStop(0, '#FF6EC7');
+    rb.addColorStop(0.28, '#FFD166');
+    rb.addColorStop(0.54, '#6EE7B7');
+    rb.addColorStop(0.78, '#60C5FF');
+    rb.addColorStop(1, '#A855F7');
+    ctx.strokeStyle = rb;
+    ctx.lineWidth = 3;
+  } else {
+    ctx.strokeStyle = activeTheme.boardStroke;
+    ctx.lineWidth = 1.5;
+  }
   ctx.stroke();
 
   if (comboPulse > 0.01) {
@@ -1923,6 +2416,14 @@ function render() {
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.075)';
         ctx.lineWidth = 1.2;
         ctx.stroke();
+      } else if (isUnicornMode() && state.board[r][c] === 0 && (r + c) % 2 === 0) {
+        drawFourPointStar(
+          rect.x + rect.size / 2,
+          rect.y + rect.size / 2,
+          rect.size * 0.14,
+          rect.size * 0.045,
+          'rgba(255, 232, 252, 0.16)'
+        );
       }
 
       const colorId = state.board[r][c];
@@ -2025,9 +2526,15 @@ function render() {
     ctx.translate(p.x, p.y);
     ctx.rotate(p.rotation);
     const s = p.size * (1 - 0.45 * t);
-    roundedRectPath(ctx, -s / 2, -s / 2, s, s, Math.max(1.5, s * 0.28));
-    ctx.fillStyle = p.color;
-    ctx.fill();
+    if (p.shape === 'star') {
+      drawFourPointStar(0, 0, s * 0.72, s * 0.24, p.color);
+    } else if (p.shape === 'heart') {
+      drawHeart(0, 0, s * 1.05, p.color);
+    } else {
+      roundedRectPath(ctx, -s / 2, -s / 2, s, s, Math.max(1.5, s * 0.28));
+      ctx.fillStyle = p.color;
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -2139,6 +2646,7 @@ function render() {
 }
 
 // Initial boot
+syncModeUI();
 applyTheme(activeTheme, false);
 updateToggleButtons();
 computeLayout();

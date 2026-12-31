@@ -380,6 +380,86 @@ body {
   overflow: hidden;
 }
 
+.menu-bg-unicorns {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+
+.uni-float {
+  position: absolute;
+  filter: drop-shadow(0 10px 18px rgba(170, 72, 165, 0.24));
+  opacity: 0.9;
+}
+
+.uf-1 { width: 76px; height: 76px; top: 6%; left: 6%; transform: rotate(-14deg); }
+.uf-2 { width: 46px; height: 46px; top: 10%; right: 8%; transform: rotate(15deg); }
+.uf-3 { width: 92px; height: 56px; bottom: 10%; left: 5%; transform: rotate(-12deg); }
+.uf-4 { width: 42px; height: 42px; top: 44%; right: 4%; transform: rotate(-18deg); }
+.uf-5 { width: 48px; height: 48px; bottom: 8%; right: 10%; transform: rotate(14deg); }
+.uf-6 { width: 34px; height: 34px; top: 38%; left: 4%; transform: rotate(22deg); }
+
+.mode-switcher {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  margin-bottom: 18px;
+}
+
+.mode-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 8px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 200ms ease, color 180ms ease, transform 100ms ease, box-shadow 200ms ease;
+}
+
+.mode-tab:active {
+  transform: scale(0.95);
+}
+
+.mode-tab.active {
+  background: linear-gradient(135deg, #FF334B, #2563EB);
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
+}
+
+.menu-unicorn-emblem {
+  display: none;
+  width: 108px;
+  height: 108px;
+  padding: 4px;
+  border-radius: 28px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(253, 235, 249, 0.96)) padding-box,
+    linear-gradient(135deg, #FF5EB5, #FFD166, #67E8F9, #A855F7, #FF5EB5) border-box;
+  border: 3px solid transparent;
+  box-shadow:
+    0 14px 32px rgba(217, 70, 166, 0.34),
+    0 0 24px rgba(168, 85, 247, 0.25);
+  margin-bottom: 10px;
+}
+
+.menu-unicorn-emblem svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 .bg-block {
   position: absolute;
   border-radius: 18px;
@@ -647,6 +727,115 @@ button.menu-theme-pill:active {
 
 .menu-toggle-btn:active {
   transform: scale(0.96);
+}
+
+/* Aya's Unicorns Mode — dreamy pastel-rainbow menu & magical accents */
+body.mode-unicorn #main-menu {
+  background:
+    radial-gradient(circle at 14% 16%, rgba(255, 130, 200, 0.62), transparent 46%),
+    radial-gradient(circle at 86% 18%, rgba(168, 120, 255, 0.54), transparent 48%),
+    radial-gradient(circle at 80% 88%, rgba(103, 232, 249, 0.54), transparent 46%),
+    radial-gradient(circle at 18% 82%, rgba(255, 224, 102, 0.52), transparent 46%),
+    linear-gradient(155deg, #FFD6EC 0%, #DFD4FF 36%, #D4F0FF 68%, #FFF3CC 100%);
+}
+
+body.mode-unicorn .menu-bg-blocks {
+  display: none;
+}
+
+body.mode-unicorn .menu-bg-unicorns {
+  display: block;
+}
+
+body.mode-unicorn .menu-emblem {
+  display: none;
+}
+
+body.mode-unicorn .menu-unicorn-emblem {
+  display: block;
+}
+
+body.mode-unicorn .menu-card {
+  background:
+    linear-gradient(170deg, rgba(255, 255, 255, 0.94), rgba(251, 240, 255, 0.94)) padding-box,
+    linear-gradient(135deg, #FF5EB5, #FFD166, #4ADE80, #38BDF8, #A855F7, #FF5EB5) border-box;
+  box-shadow:
+    0 24px 60px rgba(176, 68, 166, 0.28),
+    0 0 38px rgba(255, 130, 204, 0.34),
+    0 0 34px rgba(120, 200, 255, 0.28);
+}
+
+body.mode-unicorn .mode-switcher {
+  background: rgba(145, 70, 255, 0.1);
+  border-color: rgba(224, 72, 166, 0.24);
+}
+
+body.mode-unicorn .mode-tab {
+  color: #6B3D85;
+}
+
+body.mode-unicorn .mode-tab.active {
+  background: linear-gradient(135deg, #FF5EB5, #A855F7, #38BDF8);
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px rgba(224, 72, 166, 0.34);
+}
+
+body.mode-unicorn .menu-title {
+  background: linear-gradient(135deg, #E62E9B 0%, #9146FF 38%, #0EA5E9 72%, #F59E0B 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 0 rgba(255, 255, 255, 0.92)) drop-shadow(0 8px 18px rgba(217, 70, 166, 0.32));
+}
+
+body.mode-unicorn .menu-best-pill {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(224, 72, 166, 0.25);
+  color: #7E4D94;
+}
+
+body.mode-unicorn .menu-best-pill strong {
+  color: #3D194D;
+}
+
+body.mode-unicorn button.menu-theme-pill {
+  background: linear-gradient(135deg, #FF85C0, #A855F7);
+  border-color: rgba(255, 255, 255, 0.72);
+  color: #FFFFFF;
+}
+
+body.mode-unicorn .menu-theme-cycle {
+  color: #FFF4CC;
+}
+
+body.mode-unicorn #main-menu .btn-primary {
+  background: linear-gradient(135deg, #FF5EB5, #D92B95);
+  box-shadow: 0 10px 26px rgba(217, 43, 149, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+body.mode-unicorn #main-menu .btn-secondary {
+  background: linear-gradient(135deg, #A855F7, #38BDF8);
+  box-shadow: 0 10px 24px rgba(139, 92, 246, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+body.mode-unicorn .menu-toggle-btn {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(168, 85, 247, 0.3);
+  color: #4D2166;
+}
+
+body.mode-unicorn .menu-toggle-btn[aria-pressed="false"] {
+  color: rgba(107, 61, 133, 0.5);
+  border-color: rgba(224, 72, 166, 0.24);
+}
+
+body.mode-unicorn .combo-pill.is-combo {
+  background: linear-gradient(135deg, #FF5EB5, #A855F7, #38BDF8, #FFD166);
+  box-shadow: 0 8px 24px rgba(224, 72, 166, 0.4);
+}
+
+body.mode-unicorn .theme-toast-kicker {
+  background: linear-gradient(135deg, #FF5EB5, #9146FF);
 }
 
 /* Modals */

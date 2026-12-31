@@ -25,6 +25,8 @@ import {
 import {
   LINES_PER_THEME,
   THEMES,
+  UNICORN_STYLES,
+  UNICORN_THEMES,
   VALID_STYLES,
   advanceThemeDeck,
   createShuffledThemeOrder,
@@ -597,6 +599,44 @@ test('shuffled theme deck visits all 20 themes without repeats and avoids bounda
   }
   assert.equal(new Set(bag2).size, THEMES.length);
   assert.notEqual(bag2[0], lastOfBag1);
+});
+
+test('unicorn themes include 6 magical styles (4 multi, 2 mono) rotating without repeats', () => {
+  assert.equal(UNICORN_THEMES.length, 6);
+  assert.equal(UNICORN_STYLES.length, 6);
+
+  const used = new Set();
+  let mono = 0;
+  let multi = 0;
+  for (const theme of UNICORN_THEMES) {
+    assert.ok(UNICORN_STYLES.includes(theme.style), `Invalid unicorn style ${theme.style}`);
+    used.add(theme.style);
+    assert.equal(theme.palette.length, 7);
+    const uniqueHexes = new Set(theme.palette.map((c) => c.hex));
+    if (theme.monochrome) {
+      mono++;
+      assert.equal(uniqueHexes.size, 1);
+    } else {
+      multi++;
+      assert.equal(uniqueHexes.size, 7);
+    }
+  }
+  assert.equal(used.size, UNICORN_STYLES.length);
+  assert.equal(mono, 2);
+  assert.equal(multi, 4);
+
+  let deck = createShuffledThemeOrder(seededRng(77), {}, UNICORN_THEMES);
+  let pos = 0;
+  const bag1 = [deck[pos]];
+  for (let i = 1; i < UNICORN_THEMES.length; i++) {
+    const next = advanceThemeDeck(deck, pos, 1, seededRng(77 + i), UNICORN_THEMES);
+    deck = next.themeOrder;
+    pos = next.themePos;
+    bag1.push(next.index);
+  }
+  assert.equal(new Set(bag1).size, UNICORN_THEMES.length);
+  const bag2First = advanceThemeDeck(deck, pos, 1, seededRng(909), UNICORN_THEMES);
+  assert.notEqual(bag2First.index, bag1[bag1.length - 1]);
 });
 
 test('serializeState and deserializeState round-trip cleanly including themeOrder, themePos, clearedInCurrentTray, totalLinesCleared, themeOffset, and legacy payloads', () => {

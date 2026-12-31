@@ -110,8 +110,13 @@ export function createAudioAndHaptics() {
       if (prefs.haptics) vibrate(10);
       return prefs.haptics;
     },
-    pickup() {
-      playTone({ freq: 340, endFreq: 490, duration: 0.055, type: 'sine', gain: 0.08 });
+    pickup(magical = false) {
+      if (magical) {
+        playTone({ freq: 783.99, endFreq: 1174.66, duration: 0.09, type: 'sine', gain: 0.075 });
+        playTone({ freq: 1567.98, duration: 0.07, type: 'sine', gain: 0.032, delay: 0.025 });
+      } else {
+        playTone({ freq: 340, endFreq: 490, duration: 0.055, type: 'sine', gain: 0.08 });
+      }
       vibrate(8);
     },
     hoverSnap() {
@@ -120,16 +125,20 @@ export function createAudioAndHaptics() {
       lastHoverHaptic = now;
       vibrate(5);
     },
-    place() {
+    place(magical = false) {
       // Crisp wooden "thock" using a quick triangle pitch drop + soft body click.
       playTone({ freq: 240, endFreq: 95, duration: 0.075, type: 'triangle', gain: 0.16 });
       playTone({ freq: 620, endFreq: 260, duration: 0.032, type: 'sine', gain: 0.06 });
+      if (magical) {
+        playTone({ freq: 1046.5, endFreq: 1318.51, duration: 0.12, type: 'sine', gain: 0.045, delay: 0.015 });
+        playTone({ freq: 1567.98, duration: 0.1, type: 'sine', gain: 0.028, delay: 0.04 });
+      }
       vibrate(16);
     },
     invalidDrop() {
       playTone({ freq: 170, endFreq: 115, duration: 0.09, type: 'sine', gain: 0.08 });
     },
-    clear({ linesCleared, combo, isAllClear }) {
+    clear({ linesCleared, combo, isAllClear, magical = false }) {
       const baseIdx = Math.min(Math.max(0, combo - 1), PENTATONIC_HZ.length - 3);
       const root = PENTATONIC_HZ[baseIdx];
       const third = PENTATONIC_HZ[Math.min(baseIdx + 2, PENTATONIC_HZ.length - 1)];
@@ -143,6 +152,12 @@ export function createAudioAndHaptics() {
       }
       if (linesCleared >= 3 || combo >= 3) {
         playTone({ freq: fifth, duration: 0.28, type: 'triangle', gain: 0.11, delay: 0.09 });
+      }
+      if (magical) {
+        const twinkle = [1046.5, 1318.51, 1567.98, 2093.0];
+        twinkle.forEach((f, i) => {
+          playTone({ freq: f, duration: 0.22, type: 'sine', gain: 0.04, delay: 0.02 + i * 0.042 });
+        });
       }
       if (isAllClear) {
         const arp = [523.25, 659.25, 783.99, 1046.5, 1318.51];

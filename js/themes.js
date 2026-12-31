@@ -20,6 +20,15 @@ export const VALID_STYLES = Object.freeze([
   'chocolate',
 ]);
 
+export const UNICORN_STYLES = Object.freeze([
+  'unicorn-candy',
+  'unicorn-crystal',
+  'unicorn-pearl',
+  'unicorn-rainbow',
+  'unicorn-glitter',
+  'unicorn-gold',
+]);
+
 function monoPalette(entry) {
   return Object.freeze([
     { id: 1, ...entry },
@@ -699,34 +708,240 @@ export const THEMES = Object.freeze([
   },
 ]);
 
-export function getThemeByIndex(index) {
-  const safe = ((Math.floor(index) % THEMES.length) + THEMES.length) % THEMES.length;
-  return THEMES[safe];
+export const UNICORN_THEMES = Object.freeze([
+  {
+    id: 'cotton-candy-unicorns',
+    name: 'Cotton Candy Unicorns',
+    style: 'unicorn-candy',
+    monochrome: false,
+    bg: '#FDE8F4',
+    bgGlow: 'rgba(255, 130, 198, 0.34)',
+    bgGlow2: 'rgba(155, 130, 255, 0.24)',
+    boardBg: '#3D274D',
+    boardStroke: 'rgba(255, 224, 248, 0.42)',
+    cellEmpty: '#513566',
+    cellStroke: 'rgba(255, 224, 248, 0.12)',
+    textPrimary: '#3D194D',
+    textSecondary: '#7E4D94',
+    surface: 'rgba(255, 248, 253, 0.94)',
+    surfaceSolid: '#FFF7FC',
+    surfaceBorder: 'rgba(196, 78, 168, 0.18)',
+    pillBg: 'rgba(255, 255, 255, 0.84)',
+    pillBorder: 'rgba(196, 78, 168, 0.2)',
+    accent: '#E048A6',
+    accentHover: '#C73490',
+    accentShadow: 'rgba(224, 72, 166, 0.36)',
+    comboAccent: '#FF70C2',
+    comboBg: 'linear-gradient(135deg, #FF5EB5, #9B5DE5, #38BDF8)',
+    comboText: '#FFFFFF',
+    gold: '#CC8400',
+    palette: Object.freeze([
+      { id: 1, name: 'bubblepink', hex: '#FF85C0', light: '#FFC7E3', dark: '#D64D92' },
+      { id: 2, name: 'lilacmane', hex: '#B992FF', light: '#DFCCFF', dark: '#8459D1' },
+      { id: 3, name: 'unicornsky', hex: '#75C9FF', light: '#C2E8FF', dark: '#3D94CC' },
+      { id: 4, name: 'mintcloud', hex: '#75E6C0', light: '#C2F7E5', dark: '#3BB089' },
+      { id: 5, name: 'butterstar', hex: '#FFD966', light: '#FFF0B3', dark: '#CC9F1F' },
+      { id: 6, name: 'peachpuff', hex: '#FFAA8A', light: '#FFD6C7', dark: '#CC714E' },
+      { id: 7, name: 'orchidglow', hex: '#E38EFF', light: '#F3CCFF', dark: '#AD54CC' },
+    ]),
+  },
+  {
+    id: 'cloud-castle',
+    name: 'Cloud Castle',
+    style: 'unicorn-crystal',
+    monochrome: false,
+    bg: '#E8F3FF',
+    bgGlow: 'rgba(128, 184, 255, 0.32)',
+    bgGlow2: 'rgba(255, 168, 224, 0.28)',
+    boardBg: '#2C2D59',
+    boardStroke: 'rgba(224, 238, 255, 0.44)',
+    cellEmpty: '#3C3E75',
+    cellStroke: 'rgba(224, 238, 255, 0.12)',
+    textPrimary: '#1F2152',
+    textSecondary: '#545896',
+    surface: 'rgba(250, 252, 255, 0.94)',
+    surfaceSolid: '#F8FBFF',
+    surfaceBorder: 'rgba(92, 108, 224, 0.18)',
+    pillBg: 'rgba(255, 255, 255, 0.86)',
+    pillBorder: 'rgba(92, 108, 224, 0.2)',
+    accent: '#7A5AF8',
+    accentHover: '#6343E0',
+    accentShadow: 'rgba(122, 90, 248, 0.36)',
+    comboAccent: '#A78BFA',
+    comboBg: 'linear-gradient(135deg, #38BDF8, #A855F7, #FF6EC7)',
+    comboText: '#FFFFFF',
+    gold: '#C48400',
+    palette: Object.freeze([
+      { id: 1, name: 'prismpink', hex: '#FF7EC8', light: '#FFC2E6', dark: '#CC4994' },
+      { id: 2, name: 'prismviolet', hex: '#A57CFF', light: '#D6C2FF', dark: '#7146CC' },
+      { id: 3, name: 'prismblue', hex: '#5EB8FF', light: '#B3DEFF', dark: '#2982CC' },
+      { id: 4, name: 'prismaqua', hex: '#54E0E0', light: '#B3F7F7', dark: '#1FA3A3' },
+      { id: 5, name: 'prismgold', hex: '#FFD45C', light: '#FFEDB3', dark: '#CC9A19' },
+      { id: 6, name: 'prismcoral', hex: '#FF949E', light: '#FFCDD2', dark: '#CC5A66' },
+      { id: 7, name: 'prismmint', hex: '#80ED99', light: '#C7FAD2', dark: '#44B560' },
+    ]),
+  },
+  {
+    id: 'all-pink-unicorn-pearl',
+    name: 'All-Pink Unicorn Pearl',
+    style: 'unicorn-pearl',
+    monochrome: true,
+    bg: '#FDE9F2',
+    bgGlow: 'rgba(255, 138, 198, 0.34)',
+    bgGlow2: 'rgba(255, 224, 150, 0.24)',
+    boardBg: '#42243B',
+    boardStroke: 'rgba(255, 220, 240, 0.44)',
+    cellEmpty: '#57314F',
+    cellStroke: 'rgba(255, 220, 240, 0.12)',
+    textPrimary: '#3D1833',
+    textSecondary: '#854B75',
+    surface: 'rgba(255, 248, 252, 0.94)',
+    surfaceSolid: '#FFF7FB',
+    surfaceBorder: 'rgba(219, 77, 152, 0.18)',
+    pillBg: 'rgba(255, 255, 255, 0.86)',
+    pillBorder: 'rgba(219, 77, 152, 0.2)',
+    accent: '#DB4899',
+    accentHover: '#BF3080',
+    accentShadow: 'rgba(219, 72, 153, 0.36)',
+    comboAccent: '#FFD166',
+    comboBg: 'linear-gradient(135deg, #FF74B8, #E048A6, #FFD166)',
+    comboText: '#FFFFFF',
+    gold: '#C48108',
+    palette: monoPalette({ name: 'unicornpearl', hex: '#FF8AC6', light: '#FFD4EC', dark: '#C94E90' }),
+  },
+  {
+    id: 'rainbow-meadow',
+    name: 'Rainbow Meadow',
+    style: 'unicorn-rainbow',
+    monochrome: false,
+    bg: '#EDF8F5',
+    bgGlow: 'rgba(116, 224, 190, 0.28)',
+    bgGlow2: 'rgba(255, 168, 214, 0.26)',
+    boardBg: '#2B3352',
+    boardStroke: 'rgba(255, 236, 250, 0.42)',
+    cellEmpty: '#3B466E',
+    cellStroke: 'rgba(255, 236, 250, 0.12)',
+    textPrimary: '#1D2445',
+    textSecondary: '#515D8C',
+    surface: 'rgba(252, 255, 254, 0.94)',
+    surfaceSolid: '#FBFFFD',
+    surfaceBorder: 'rgba(91, 124, 250, 0.16)',
+    pillBg: 'rgba(255, 255, 255, 0.86)',
+    pillBorder: 'rgba(91, 124, 250, 0.18)',
+    accent: '#E04FA0',
+    accentHover: '#C43886',
+    accentShadow: 'rgba(224, 79, 160, 0.34)',
+    comboAccent: '#FFD166',
+    comboBg: 'linear-gradient(135deg, #FF6BA8, #FFD166, #4ED9B8, #6AA8FF)',
+    comboText: '#FFFFFF',
+    gold: '#C27E08',
+    palette: Object.freeze([
+      { id: 1, name: 'rainbowrose', hex: '#FF6B9E', light: '#FFB5CF', dark: '#CC396D' },
+      { id: 2, name: 'rainbowsun', hex: '#FFBD4A', light: '#FFE1A3', dark: '#CC8A1A' },
+      { id: 3, name: 'rainbowmint', hex: '#4FD69C', light: '#A3F0CE', dark: '#219E68' },
+      { id: 4, name: 'rainbowsky', hex: '#52B8FF', light: '#A8DCFF', dark: '#1F7FCC' },
+      { id: 5, name: 'rainbowviolet', hex: '#9E73FF', light: '#D1BAFF', dark: '#6B3FCC' },
+      { id: 6, name: 'rainbowpeach', hex: '#FF9270', light: '#FFCCB8', dark: '#CC5A39' },
+      { id: 7, name: 'rainbowberry', hex: '#E06BFF', light: '#F0B8FF', dark: '#A833CC' },
+    ]),
+  },
+  {
+    id: 'starlight-pony',
+    name: 'Starlight Pony',
+    style: 'unicorn-glitter',
+    monochrome: false,
+    bg: '#ECE6FA',
+    bgGlow: 'rgba(168, 120, 255, 0.32)',
+    bgGlow2: 'rgba(255, 130, 200, 0.24)',
+    boardBg: '#231B45',
+    boardStroke: 'rgba(232, 214, 255, 0.44)',
+    cellEmpty: '#32285E',
+    cellStroke: 'rgba(232, 214, 255, 0.14)',
+    textPrimary: '#211645',
+    textSecondary: '#5D4C94',
+    surface: 'rgba(250, 247, 255, 0.94)',
+    surfaceSolid: '#F9F6FF',
+    surfaceBorder: 'rgba(130, 92, 232, 0.2)',
+    pillBg: 'rgba(255, 255, 255, 0.86)',
+    pillBorder: 'rgba(130, 92, 232, 0.2)',
+    accent: '#9146FF',
+    accentHover: '#772CE8',
+    accentShadow: 'rgba(145, 70, 255, 0.36)',
+    comboAccent: '#FFE066',
+    comboBg: 'linear-gradient(135deg, #A855F7, #EC4899, #FFE066)',
+    comboText: '#FFFFFF',
+    gold: '#C48108',
+    palette: Object.freeze([
+      { id: 1, name: 'starviolet', hex: '#9D6BFF', light: '#D1B8FF', dark: '#6634CC' },
+      { id: 2, name: 'starpink', hex: '#FF70C2', light: '#FFBAE2', dark: '#CC398E' },
+      { id: 3, name: 'starblue', hex: '#63A8FF', light: '#B5D6FF', dark: '#2C72CC' },
+      { id: 4, name: 'staraqua', hex: '#4CE6D6', light: '#ADFAF2', dark: '#1CA899' },
+      { id: 5, name: 'stargold', hex: '#FFD859', light: '#FFF0B3', dark: '#CCA019' },
+      { id: 6, name: 'starrose', hex: '#FF85A6', light: '#FFC4D4', dark: '#CC4B6E' },
+      { id: 7, name: 'starindigo', hex: '#7D7AFF', light: '#C2C0FF', dark: '#4845CC' },
+    ]),
+  },
+  {
+    id: 'all-gold-alicorn',
+    name: 'All-Gold Alicorn',
+    style: 'unicorn-gold',
+    monochrome: true,
+    bg: '#FAF2E1',
+    bgGlow: 'rgba(255, 206, 86, 0.36)',
+    bgGlow2: 'rgba(255, 168, 214, 0.24)',
+    boardBg: '#33262E',
+    boardStroke: 'rgba(255, 232, 166, 0.48)',
+    cellEmpty: '#463540',
+    cellStroke: 'rgba(255, 232, 166, 0.14)',
+    textPrimary: '#362228',
+    textSecondary: '#7D5A52',
+    surface: 'rgba(255, 251, 244, 0.94)',
+    surfaceSolid: '#FFFBF2',
+    surfaceBorder: 'rgba(214, 152, 42, 0.22)',
+    pillBg: 'rgba(255, 255, 255, 0.86)',
+    pillBorder: 'rgba(214, 152, 42, 0.24)',
+    accent: '#D48A18',
+    accentHover: '#B5710A',
+    accentShadow: 'rgba(212, 138, 24, 0.36)',
+    comboAccent: '#FF7EC8',
+    comboBg: 'linear-gradient(135deg, #FFD166, #FF7EC8, #A855F7)',
+    comboText: '#FFFFFF',
+    gold: '#BD7A00',
+    palette: monoPalette({ name: 'alicorngold', hex: '#F2BC57', light: '#FFEDB0', dark: '#B87F1B' }),
+  },
+]);
+
+export function getThemeByIndex(index, themeList = THEMES) {
+  const n = themeList.length;
+  const safe = ((Math.floor(index) % n) + n) % n;
+  return themeList[safe];
 }
 
-export function getThemeForLines(totalLinesCleared = 0, themeOffset = 0) {
+export function getThemeForLines(totalLinesCleared = 0, themeOffset = 0, themeList = THEMES) {
+  const n = themeList.length;
   const safeLines = Math.max(0, Math.floor(totalLinesCleared || 0));
   const safeOffset = Math.floor(themeOffset || 0);
   const raw = safeOffset + Math.floor(safeLines / LINES_PER_THEME);
-  const index = ((raw % THEMES.length) + THEMES.length) % THEMES.length;
-  return { index, theme: THEMES[index] };
+  const index = ((raw % n) + n) % n;
+  return { index, theme: themeList[index] };
 }
 
-export function isValidThemeOrder(order) {
-  if (!Array.isArray(order) || order.length !== THEMES.length) return false;
+export function isValidThemeOrder(order, themeList = THEMES) {
+  const n = themeList.length;
+  if (!Array.isArray(order) || order.length !== n) return false;
   const seen = new Set();
   for (let i = 0; i < order.length; i++) {
     const v = order[i];
-    if (!Number.isInteger(v) || v < 0 || v >= THEMES.length || seen.has(v)) {
+    if (!Number.isInteger(v) || v < 0 || v >= n || seen.has(v)) {
       return false;
     }
     seen.add(v);
   }
-  return seen.size === THEMES.length;
+  return seen.size === n;
 }
 
-export function createShuffledThemeOrder(rng = Math.random, opts = {}) {
-  const n = THEMES.length;
+export function createShuffledThemeOrder(rng = Math.random, opts = {}, themeList = THEMES) {
+  const n = themeList.length;
   const hasFirst =
     Number.isInteger(opts.firstIndex) &&
     opts.firstIndex >= 0 &&
@@ -766,11 +981,11 @@ export function createShuffledThemeOrder(rng = Math.random, opts = {}) {
   return order;
 }
 
-export function advanceThemeDeck(themeOrder, themePos = 0, steps = 1, rng = Math.random) {
-  const n = THEMES.length;
-  let order = isValidThemeOrder(themeOrder)
+export function advanceThemeDeck(themeOrder, themePos = 0, steps = 1, rng = Math.random, themeList = THEMES) {
+  const n = themeList.length;
+  let order = isValidThemeOrder(themeOrder, themeList)
     ? themeOrder.slice()
-    : createShuffledThemeOrder(rng);
+    : createShuffledThemeOrder(rng, {}, themeList);
   let pos = Number.isInteger(themePos)
     ? Math.max(0, Math.min(n - 1, themePos))
     : 0;
@@ -779,7 +994,7 @@ export function advanceThemeDeck(themeOrder, themePos = 0, steps = 1, rng = Math
   for (let s = 0; s < safeSteps; s++) {
     if (pos + 1 >= n) {
       const lastTheme = order[pos];
-      order = createShuffledThemeOrder(rng, { avoidFirstIndex: lastTheme });
+      order = createShuffledThemeOrder(rng, { avoidFirstIndex: lastTheme }, themeList);
       pos = 0;
     } else {
       pos++;
@@ -791,6 +1006,6 @@ export function advanceThemeDeck(themeOrder, themePos = 0, steps = 1, rng = Math
     themeOrder: order,
     themePos: pos,
     index,
-    theme: THEMES[index],
+    theme: themeList[index],
   };
 }
