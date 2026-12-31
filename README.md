@@ -1,10 +1,10 @@
-# Zack's Blocks (Ad-Free PWA)
+# Boom Blocks (Ad-Free PWA)
 
 A clean, distraction-free, endless block puzzle game built as an offline-first Progressive Web App for the Pixel 10 Pro. Zero ads, zero trackers, zero external asset dependencies.
 
 ## Features
 
-- **Main Menu**: Opens directly to the **Zack's Blocks** menu with Best Score, current theme preview, **Continue / New Game** (or **Play**), and quick Sound & Haptics toggles.
+- **Main Menu**: Opens directly to the **Boom Blocks** menu with Best Score, current theme preview, **Continue / New Game** (or **Play**), and quick Sound & Haptics toggles.
 - **Lighter Outside Grid & 20 Randomized Themes Across 17 Block Styles**: Rotates every **6 lines cleared** in a shuffled non-repeating deck (every theme plays once before reshuffling, with no back-to-back repeat across reshuffles) across 13 multi-color and 7 all-one-color themes — including **Lego Bricks**, **Ceramic Studio**, **Terrazzo Pop**, **Woodshop**, **Candy Gummies**, **Glacier Ice**, **Origami Fold**, **Moroccan Mosaic**, **All-Carrara Marble**, **Neon Arcade**, **Patchwork Quilt**, **Honeycomb Hive**, **All-Chocolate Bar**, **Jewel Box**, **Blueprint Studio**, **Retro Arcade**, and more. Tap the theme pill on the Main Menu anytime to browse or pick a starting theme.
 - **No 1-Block Pieces + 3-Block Diagonals**: All dealt trays contain shapes with at least 2 blocks, including both 2-block and 3-block diagonal pieces.
 - **Combo-Preserving Smart Dealing & Difficulty Scaling**: Tray generation tries to guarantee a valid 3-block placement sequence that clears at least one line (so you can keep stacking combos, even after an All-Clear), while smoothly shifting weights toward larger and trickier shapes as your score climbs toward 10,000+.
@@ -35,4 +35,4 @@ python3 /Users/aosman/GitWork/block-blast/scripts/generate_icons.py
 
 ## Install on Pixel 10 Pro
 
-Open https://adammosman.github.io/block-blast/ in **Chrome** on your Pixel 10 Pro, tap **⋮** → **Add to Home screen** → **Install**, and launch **Zack's Blocks** from your home screen.
+Open https://adammosman.github.io/block-blast/ in **Chrome** on your Pixel 10 Pro, tap **⋮** → **Add to Home screen** → **Install**, and launch **Boom Blocks** from your home screen.

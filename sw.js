@@ -1,14 +1,14 @@
-const CACHE_NAME = 'zacks-blocks-v7';
+const CACHE_NAME = 'boom-blocks-v8';
 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=7',
+  './styles.css?v=8',
   './manifest.json',
-  './js/app.js?v=7',
-  './js/engine.js?v=7',
-  './js/themes.js?v=7',
-  './js/audio.js?v=7',
+  './js/app.js?v=8',
+  './js/engine.js?v=8',
+  './js/themes.js?v=8',
+  './js/audio.js?v=8',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

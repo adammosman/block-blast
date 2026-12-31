@@ -9,7 +9,7 @@ import {
   placePiece,
   previewPlacementClears,
   serializeState,
-} from './engine.js?v=7';
+} from './engine.js?v=8';
 import {
   LINES_PER_THEME,
   THEMES,
@@ -18,8 +18,8 @@ import {
   getThemeByIndex,
   getThemeForLines,
   isValidThemeOrder,
-} from './themes.js?v=7';
-import { createAudioAndHaptics } from './audio.js?v=7';
+} from './themes.js?v=8';
+import { createAudioAndHaptics } from './audio.js?v=8';
 
 const STORAGE_KEY = 'zacksblocks.state.v1';
 const LEGACY_STORAGE_KEY = 'blockblast.state.v1';

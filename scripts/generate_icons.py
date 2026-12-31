@@ -1,4 +1,4 @@
-"""Generate crisp, anti-aliased PNG app icons for Zack's Blocks using only stdlib."""
+"""Generate crisp, anti-aliased PNG app icons for Boom Blocks using only stdlib."""
 
 import math
 import os
